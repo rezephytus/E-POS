@@ -8,19 +8,17 @@ import {
 } from 'react';
 import {
   IoAdd,
-  IoArrowBack,
   IoCheckmark,
   IoCloudUploadOutline,
   IoDownloadOutline,
   IoEyeOffOutline,
   IoEyeOutline,
   IoPencilOutline,
-  IoRefreshOutline,
   IoTrashOutline,
 } from 'react-icons/io5';
 import {
-  DEFAULT_PDF_SETTINGS,
   STAFF_ROLE_OPTIONS,
+  SYSTEM_TEMPLATE_ID,
   type CategoryInheritanceMode,
   type CategoryItem,
   type CategoryReportOverride,
@@ -58,7 +56,6 @@ interface SettingsTemplateReportSectionProps {
   onSavePdfSettings: (next: PdfExportSettings) => void;
   onRunHeavyTask?: (task: () => void | Promise<void>) => Promise<void>;
   onRequestConfirm: (dialog: ConfirmDialogState) => void;
-  onBack: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
 }
 
@@ -85,36 +82,6 @@ const TABLE_STYLE_LABELS: ReadonlyArray<{
   {id: 'bordered', label: 'Bergaris'},
   {id: 'minimal', label: 'Minimalis'},
 ];
-
-function PaperGearIcon({className = 'h-6 w-6'}: {className?: string}) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M14 2.5H6.5A2 2 0 0 0 4.5 4.5v15a2 2 0 0 0 2 2H11" />
-      <path d="M14 2.5v4a1.5 1.5 0 0 0 1.5 1.5h4" />
-      <path d="M14 2.5 19.5 8v2.5" />
-      <path d="M8 10.5h4.5" />
-      <path d="M8 14h2.5" />
-      <circle cx="16.5" cy="17" r="2.2" />
-      <path d="M16.5 13.7v1.1" />
-      <path d="M16.5 19.2v1.1" />
-      <path d="M13.2 17h1.1" />
-      <path d="M18.7 17h1.1" />
-      <path d="M14.17 14.67l.78.78" />
-      <path d="M18.05 18.55l.78.78" />
-      <path d="M14.17 19.33l.78-.78" />
-      <path d="M18.05 15.45l.78-.78" />
-    </svg>
-  );
-}
 
 function getPaperLabel(size?: PaperSize): string {
   return (
@@ -144,10 +111,12 @@ function SourceModeToggle({
   value,
   onChange,
   ariaLabel,
+  fileLabel = 'Ikut File',
 }: {
   value: LayoutSourceMode;
   onChange: (next: LayoutSourceMode) => void;
   ariaLabel: string;
+  fileLabel?: string;
 }) {
   return (
     <div
@@ -169,7 +138,7 @@ function SourceModeToggle({
                 : 'text-ink-muted hover:text-ink'
             }`}
           >
-            {mode === 'file' ? 'Ikut File' : 'Manual'}
+            {mode === 'file' ? fileLabel : 'Manual'}
           </button>
         );
       })}
@@ -186,7 +155,6 @@ export default function SettingsTemplateReportSection({
   onSavePdfSettings,
   onRunHeavyTask,
   onRequestConfirm,
-  onBack,
   onNotify,
 }: SettingsTemplateReportSectionProps) {
   const [activeSlot, setActiveSlot] = useState<TemplatePeriodSlot>('mingguan');
@@ -225,20 +193,25 @@ export default function SettingsTemplateReportSection({
   };
 
   const activeWeeklyTemplate =
-    draft.weeklyTemplates.find((t) => t.id === draft.selectedWeeklyTemplateId) ??
-    draft.weeklyTemplate;
+    draft.selectedWeeklyTemplateId === SYSTEM_TEMPLATE_ID
+      ? null
+      : (draft.weeklyTemplates.find(
+          (t) => t.id === draft.selectedWeeklyTemplateId,
+        ) ?? draft.weeklyTemplate);
   const activeMonthlyTemplate =
-    draft.monthlyTemplates.find(
-      (t) => t.id === draft.selectedMonthlyTemplateId,
-    ) ?? draft.monthlyTemplate;
+    draft.selectedMonthlyTemplateId === SYSTEM_TEMPLATE_ID
+      ? null
+      : (draft.monthlyTemplates.find(
+          (t) => t.id === draft.selectedMonthlyTemplateId,
+        ) ?? draft.monthlyTemplate);
 
   const currentSlotTemplates =
     activeSlot === 'mingguan' ? draft.weeklyTemplates : draft.monthlyTemplates;
   const currentActiveTemplate =
     activeSlot === 'mingguan' ? activeWeeklyTemplate : activeMonthlyTemplate;
+  const isUsingSystemTemplate = !currentActiveTemplate;
 
-  const referenceDetectedTemplate =
-    currentActiveTemplate ?? activeWeeklyTemplate ?? activeMonthlyTemplate;
+  const referenceDetectedTemplate = currentActiveTemplate;
 
   const handleDefaultFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -301,6 +274,28 @@ export default function SettingsTemplateReportSection({
     }
   };
 
+  const handleUseSystemTemplate = () => {
+    const isWeekly = activeSlot === 'mingguan';
+    persistDraft((prev) =>
+      isWeekly
+        ? {
+            ...prev,
+            selectedWeeklyTemplateId: SYSTEM_TEMPLATE_ID,
+            weeklyTemplate: null,
+          }
+        : {
+            ...prev,
+            selectedMonthlyTemplateId: SYSTEM_TEMPLATE_ID,
+            monthlyTemplate: null,
+          },
+    );
+    setEditingColumnIdx(null);
+    onNotify(
+      `Menggunakan Template System (${isWeekly ? 'Mingguan' : 'Bulanan'})`,
+      'success',
+    );
+  };
+
   const handleSelectDefaultVersion = (templateId: string) => {
     const isWeekly = activeSlot === 'mingguan';
     const list = isWeekly ? draft.weeklyTemplates : draft.monthlyTemplates;
@@ -327,7 +322,7 @@ export default function SettingsTemplateReportSection({
 
     onRequestConfirm({
       title: `Hapus Template ${isWeekly ? 'Mingguan' : 'Bulanan'}?`,
-      message: `Template "${target.fileName}" akan dihapus.${list.length === 1 ? ' Laporan kembali ke layout standar.' : ''}`,
+      message: `Template "${target.fileName}" akan dihapus.${list.length === 1 ? ' Laporan kembali ke Template System.' : ''}`,
       confirmLabel: 'Hapus',
       onConfirm: () => {
         persistDraft((prev) => {
@@ -339,20 +334,23 @@ export default function SettingsTemplateReportSection({
             ? prev.selectedWeeklyTemplateId
             : prev.selectedMonthlyTemplateId;
           const nextActive =
-            curSel === templateId
-              ? (nextList[0] ?? null)
-              : (nextList.find((t) => t.id === curSel) ?? nextList[0] ?? null);
+            curSel === SYSTEM_TEMPLATE_ID
+              ? null
+              : curSel === templateId
+                ? (nextList[0] ?? null)
+                : (nextList.find((t) => t.id === curSel) ?? nextList[0] ?? null);
           return isWeekly
             ? {
                 ...prev,
                 weeklyTemplates: nextList,
-                selectedWeeklyTemplateId: nextActive?.id ?? null,
+                selectedWeeklyTemplateId: nextActive?.id ?? SYSTEM_TEMPLATE_ID,
                 weeklyTemplate: nextActive,
               }
             : {
                 ...prev,
                 monthlyTemplates: nextList,
-                selectedMonthlyTemplateId: nextActive?.id ?? null,
+                selectedMonthlyTemplateId:
+                  nextActive?.id ?? SYSTEM_TEMPLATE_ID,
                 monthlyTemplate: nextActive,
               };
         });
@@ -667,37 +665,26 @@ export default function SettingsTemplateReportSection({
     onNotify('Pengaturan Template Report disimpan', 'success');
   };
 
-  const handleResetDefaults = () => {
-    onRequestConfirm({
-      title: 'Reset Pengaturan Report?',
-      message:
-        'Semua template, aturan kategori, tanda tangan, dan tata letak PDF akan dikembalikan ke standar awal.',
-      confirmLabel: 'Reset',
-      onConfirm: () => {
-        setDraft(DEFAULT_PDF_SETTINGS);
-        onSavePdfSettings(DEFAULT_PDF_SETTINGS);
-        setEditingColumnIdx(null);
-        onNotify('Pengaturan Template Report direset ke default', 'info');
-      },
-    });
-  };
-
   const activeRoleLabel =
     STAFF_ROLE_OPTIONS.find((r) => r.id === activeStaffMember?.role)?.label ??
     'Owner';
 
   const categoryActiveTemplate =
     catSlot === 'mingguan'
-      ? (currentCategoryCfg.weeklyTemplates?.find(
-          (t) => t.id === currentCategoryCfg.selectedWeeklyTemplateId,
-        ) ??
-        currentCategoryCfg.weeklyTemplate ??
-        null)
-      : (currentCategoryCfg.monthlyTemplates?.find(
-          (t) => t.id === currentCategoryCfg.selectedMonthlyTemplateId,
-        ) ??
-        currentCategoryCfg.monthlyTemplate ??
-        null);
+      ? currentCategoryCfg.selectedWeeklyTemplateId === SYSTEM_TEMPLATE_ID
+        ? null
+        : (currentCategoryCfg.weeklyTemplates?.find(
+            (t) => t.id === currentCategoryCfg.selectedWeeklyTemplateId,
+          ) ??
+          currentCategoryCfg.weeklyTemplate ??
+          null)
+      : currentCategoryCfg.selectedMonthlyTemplateId === SYSTEM_TEMPLATE_ID
+        ? null
+        : (currentCategoryCfg.monthlyTemplates?.find(
+            (t) => t.id === currentCategoryCfg.selectedMonthlyTemplateId,
+          ) ??
+          currentCategoryCfg.monthlyTemplate ??
+          null);
   const categorySlotList =
     catSlot === 'mingguan'
       ? (currentCategoryCfg.weeklyTemplates ?? [])
@@ -705,41 +692,9 @@ export default function SettingsTemplateReportSection({
 
   return (
     <div className="space-y-4">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 hover:text-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <IoArrowBack className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Kembali</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleResetDefaults}
-          className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-surface/85 px-3 text-xs font-semibold text-ink-3 transition-colors hover:border-line/30 hover:text-ink"
-        >
-          <IoRefreshOutline className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Reset</span>
-        </button>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
-          <PaperGearIcon className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-base font-bold text-ink">Template Report</h1>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            Sesuaikan template file, aturan kategori, instansi, tanda tangan, dan tata letak PDF.
-          </p>
-        </div>
-      </div>
-
       <form onSubmit={handleSave} className="space-y-4">
         {/* BAGIAN 1: SUMBER TEMPLATE & KOLOM */}
-        <section className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/90 p-4">
+        <section className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-ink">
@@ -793,101 +748,264 @@ export default function SettingsTemplateReportSection({
             className="hidden"
           />
 
-          {currentSlotTemplates.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line/15 bg-canvas/55 p-4 text-center">
+          <div className="space-y-2">
+            <div
+              className="space-y-1.5"
+              role="radiogroup"
+              aria-label="Sumber template laporan"
+            >
+              {/* Opsi Template System (Default) */}
+              <div
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-colors ${
+                  isUsingSystemTemplate
+                    ? 'border-accent/55 bg-accent/[0.08]'
+                    : 'border-line/10 bg-canvas/40 hover:border-line/20'
+                }`}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isUsingSystemTemplate}
+                  onClick={handleUseSystemTemplate}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      isUsingSystemTemplate
+                        ? 'border-accent bg-accent/15'
+                        : 'border-line/30 bg-canvas'
+                    }`}
+                  >
+                    {isUsingSystemTemplate && (
+                      <span className="h-2 w-2 rounded-full bg-accent" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-xs font-semibold text-ink">
+                        Template System ({activeSlot === 'mingguan' ? 'Mingguan' : 'Bulanan'})
+                      </p>
+                      <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
+                        Bawaan
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-ink-muted">
+                      {activeSlot === 'mingguan'
+                        ? 'Matriks 2-Tabel (Stock & Penjualan Harian + Total Nominal) · Per Kategori'
+                        : 'Matriks Bulanan 1–31 Hari (Stock + Penjualan + Sisa Stock) · Per Kategori'}
+                    </p>
+                  </div>
+                </button>
+              </div>
+
+              {currentSlotTemplates.map((tpl) => {
+                const isSelected = tpl.id === currentActiveTemplate?.id;
+                return (
+                  <div
+                    key={tpl.id}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
+                      isSelected
+                        ? 'border-accent/55 bg-accent/[0.08]'
+                        : 'border-line/10 bg-canvas/40 hover:border-line/20'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => handleSelectDefaultVersion(tpl.id)}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                          isSelected
+                            ? 'border-accent bg-accent/15'
+                            : 'border-line/30 bg-canvas'
+                        }`}
+                      >
+                        {isSelected && (
+                          <span className="h-2 w-2 rounded-full bg-accent" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-ink">
+                          {tpl.fileName}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-ink-muted tabular-nums">
+                          {tpl.fileFormat.toUpperCase()} · {tpl.columns.length}{' '}
+                          kolom
+                          {tpl.detectedPaperSize
+                            ? ` · ${getPaperLabel(tpl.detectedPaperSize)}`
+                            : ''}
+                          {` · ${formatUploadedDate(tpl.uploadedAt)}`}
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDefaultVersion(tpl.id)}
+                      aria-label={`Hapus ${tpl.fileName}`}
+                      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-rose-500/15 hover:text-rose-500"
+                    >
+                      <IoTrashOutline className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line/15 bg-canvas/40 p-3">
+              <button
+                type="button"
+                onClick={handleUseSystemTemplate}
+                className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  isUsingSystemTemplate
+                    ? 'border-accent bg-accent/15 text-accent'
+                    : 'border-line/20 bg-surface text-ink-2 hover:border-accent/45 hover:text-accent'
+                }`}
+              >
+                {isUsingSystemTemplate && (
+                  <IoCheckmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>Gunakan Template System</span>
+              </button>
+
               <button
                 type="button"
                 disabled={parsingTarget === `default-${activeSlot}`}
                 onClick={() => defaultFileInputRef.current?.click()}
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-accent/45 bg-accent/15 px-4 py-2 text-xs font-semibold text-accent transition-colors hover:bg-accent/25 disabled:opacity-60"
+                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/12 px-3 py-1.5 text-xs font-semibold text-accent transition-colors hover:bg-accent/20 disabled:opacity-60"
               >
                 <IoCloudUploadOutline className="h-4 w-4" aria-hidden="true" />
                 <span>
                   {parsingTarget === `default-${activeSlot}`
                     ? 'Membaca struktur file...'
-                    : `Upload File ${activeSlot === 'mingguan' ? 'Mingguan' : 'Bulanan'}`}
+                    : currentSlotTemplates.length === 0
+                      ? `Upload File ${activeSlot === 'mingguan' ? 'Mingguan' : 'Bulanan'}`
+                      : 'Upload File Baru'}
                 </span>
               </button>
             </div>
-          ) : (
-            <div className="space-y-2">
-              <div
-                className="space-y-1.5"
-                role="radiogroup"
-                aria-label="Versi template"
-              >
-                {currentSlotTemplates.map((tpl) => {
-                  const isSelected = tpl.id === currentActiveTemplate?.id;
-                  return (
-                    <div
-                      key={tpl.id}
-                      className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
-                        isSelected
-                          ? 'border-accent/55 bg-accent/[0.08]'
-                          : 'border-line/10 bg-canvas/55 hover:border-line/20'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        onClick={() => handleSelectDefaultVersion(tpl.id)}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                            isSelected
-                              ? 'border-accent bg-accent/15'
-                              : 'border-line/30 bg-canvas'
-                          }`}
-                        >
-                          {isSelected && (
-                            <span className="h-2 w-2 rounded-full bg-accent" />
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-ink">
-                            {tpl.fileName}
-                          </p>
-                          <p className="mt-0.5 truncate text-[11px] text-ink-muted tabular-nums">
-                            {tpl.fileFormat.toUpperCase()} · {tpl.columns.length}{' '}
-                            kolom
-                            {tpl.detectedPaperSize
-                              ? ` · ${getPaperLabel(tpl.detectedPaperSize)}`
-                              : ''}
-                            {` · ${formatUploadedDate(tpl.uploadedAt)}`}
-                          </p>
-                        </div>
-                      </button>
+          </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveDefaultVersion(tpl.id)}
-                        aria-label={`Hapus ${tpl.fileName}`}
-                        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-rose-500/15 hover:text-rose-500"
-                      >
-                        <IoTrashOutline className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  );
-                })}
+          {isUsingSystemTemplate && (
+            <div className="space-y-3 border-t border-line/10 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold text-ink">
+                    Penyesuaian Cepat Template System
+                  </span>
+                  <p className="mt-0.5 text-[11px] text-ink-muted">
+                    Struktur tabel {activeSlot === 'mingguan' ? 'Mingguan (2-Tabel)' : 'Bulanan (31 Hari)'} sudah siap pakai. Cukup ubah identitas, judul, atau periode bila perlu.
+                  </p>
+                </div>
               </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  disabled={parsingTarget === `default-${activeSlot}`}
-                  onClick={() => defaultFileInputRef.current?.click()}
-                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/12 px-3 py-1.5 text-xs font-semibold text-accent transition-colors hover:bg-accent/20 disabled:opacity-60"
-                >
-                  <IoCloudUploadOutline className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    {parsingTarget === `default-${activeSlot}`
-                      ? 'Membaca...'
-                      : 'Upload File Baru'}
-                  </span>
-                </button>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="sys-tpl-store-name"
+                    className="mb-1 block text-[11px] font-medium text-ink-3"
+                  >
+                    Nama Usaha / Toko / Instansi
+                  </label>
+                  <input
+                    id="sys-tpl-store-name"
+                    type="text"
+                    value={draft.storeName}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        storeName: e.target.value,
+                      }))
+                    }
+                    placeholder="Contoh: PT Maju Bersama / Toko E·POS"
+                    className="h-10 w-full rounded-xl border border-line/15 bg-canvas px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="sys-tpl-address"
+                    className="mb-1 block text-[11px] font-medium text-ink-3"
+                  >
+                    Alamat / Keterangan Instansi
+                  </label>
+                  <input
+                    id="sys-tpl-address"
+                    type="text"
+                    value={draft.storeAddress}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        storeAddress: e.target.value,
+                      }))
+                    }
+                    placeholder="Opsional (Jl. Sudirman No. 10)"
+                    className="h-10 w-full rounded-xl border border-line/15 bg-canvas px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="sys-tpl-title"
+                    className="mb-1 block text-[11px] font-medium text-ink-3"
+                  >
+                    Judul Laporan
+                  </label>
+                  <input
+                    id="sys-tpl-title"
+                    type="text"
+                    value={
+                      draft.titleSource === 'file' ? '' : draft.headerTitle
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraft((prev) => ({
+                        ...prev,
+                        titleSource: val.trim() ? 'manual' : 'file',
+                        headerTitle: val || 'Laporan Penjualan',
+                      }));
+                    }}
+                    placeholder={
+                      activeSlot === 'mingguan'
+                        ? 'Otomatis: LAPORAN PENJUALAN [KATEGORI] MINGGUAN'
+                        : 'Otomatis: LAPORAN PENJUALAN [KATEGORI]'
+                    }
+                    className="h-10 w-full rounded-xl border border-line/15 bg-canvas px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="sys-tpl-subtitle"
+                    className="mb-1 block text-[11px] font-medium text-ink-3"
+                  >
+                    Periode / Sub Judul
+                  </label>
+                  <input
+                    id="sys-tpl-subtitle"
+                    type="text"
+                    value={
+                      draft.subtitleSource === 'file'
+                        ? ''
+                        : draft.headerSubtitle
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraft((prev) => ({
+                        ...prev,
+                        subtitleSource: val.trim() ? 'manual' : 'file',
+                        headerSubtitle: val,
+                      }));
+                    }}
+                    placeholder="Otomatis sesuai rentang tanggal / bulan"
+                    className="h-10 w-full rounded-xl border border-line/15 bg-canvas px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -966,7 +1084,7 @@ export default function SettingsTemplateReportSection({
                   )}
                 </div>
 
-                <div className="divide-y divide-line/10 rounded-xl border border-line/10 bg-canvas/55">
+                <div className="divide-y divide-line/10 rounded-xl border border-line/10 bg-canvas/40">
                   {currentActiveTemplate.columns.map((col, idx) => {
                     const isVisible = col.visible !== false;
                     const isEditing = editingColumnIdx === idx;
@@ -1173,7 +1291,7 @@ export default function SettingsTemplateReportSection({
         </section>
 
         {/* BAGIAN 2: ATURAN PER KATEGORI */}
-        <section className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/90 p-4">
+        <section className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
           <div>
             <h2 className="text-sm font-bold text-ink">
               Aturan Per Kategori
@@ -1219,7 +1337,7 @@ export default function SettingsTemplateReportSection({
               </div>
 
               {selectedCategory && (
-                <div className="space-y-3 rounded-xl border border-line/10 bg-canvas/55 p-3">
+                <div className="space-y-3 rounded-xl border border-line/10 bg-canvas/40 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-ink">
                       Pengaturan: {selectedCategory.name}
@@ -1381,91 +1499,125 @@ export default function SettingsTemplateReportSection({
                             </button>
                           </div>
 
-                          {categorySlotList.length > 0 ? (
-                            <div className="space-y-1.5">
-                              {categorySlotList.map((tpl) => {
-                                const active =
-                                  tpl.id === categoryActiveTemplate?.id;
-                                return (
-                                  <div
-                                    key={tpl.id}
-                                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
-                                      active
-                                        ? 'border-accent/55 bg-accent/10'
-                                        : 'border-line/10 bg-surface/60'
-                                    }`}
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateSelectedCategoryCfg((prev) =>
-                                          catSlot === 'mingguan'
-                                            ? {
-                                                ...prev,
-                                                selectedWeeklyTemplateId:
-                                                  tpl.id,
-                                                weeklyTemplate: tpl,
-                                              }
-                                            : {
-                                                ...prev,
-                                                selectedMonthlyTemplateId:
-                                                  tpl.id,
-                                                monthlyTemplate: tpl,
-                                              },
-                                        )
-                                      }
-                                      className="min-w-0 flex-1 cursor-pointer text-left"
-                                    >
-                                      <p className="truncate font-semibold text-ink">
-                                        {tpl.fileName}
-                                      </p>
-                                      <p className="truncate text-[10px] text-ink-muted">
-                                        {tpl.columns.length} kolom
-                                        {tpl.detectedPaperSize
-                                          ? ` · ${getPaperLabel(tpl.detectedPaperSize)}`
-                                          : ''}
-                                      </p>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateSelectedCategoryCfg((prev) => {
-                                          const nextList =
-                                            categorySlotList.filter(
-                                              (x) => x.id !== tpl.id,
-                                            );
-                                          const nextAct = nextList[0] ?? null;
-                                          return catSlot === 'mingguan'
-                                            ? {
-                                                ...prev,
-                                                weeklyTemplates: nextList,
-                                                selectedWeeklyTemplateId:
-                                                  nextAct?.id ?? null,
-                                                weeklyTemplate: nextAct,
-                                              }
-                                            : {
-                                                ...prev,
-                                                monthlyTemplates: nextList,
-                                                selectedMonthlyTemplateId:
-                                                  nextAct?.id ?? null,
-                                                monthlyTemplate: nextAct,
-                                              };
-                                        })
-                                      }
-                                      aria-label={`Hapus ${tpl.fileName}`}
-                                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-ink-muted hover:text-rose-500"
-                                    >
-                                      <IoTrashOutline className="h-3.5 w-3.5" />
-                                    </button>
-                                  </div>
-                                );
-                              })}
+                          <div className="space-y-1.5">
+                            <div
+                              className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                                !categoryActiveTemplate
+                                  ? 'border-accent/55 bg-accent/10'
+                                  : 'border-line/10 bg-surface/45'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateSelectedCategoryCfg((prev) =>
+                                    catSlot === 'mingguan'
+                                      ? {
+                                          ...prev,
+                                          selectedWeeklyTemplateId:
+                                            SYSTEM_TEMPLATE_ID,
+                                          weeklyTemplate: null,
+                                        }
+                                      : {
+                                          ...prev,
+                                          selectedMonthlyTemplateId:
+                                            SYSTEM_TEMPLATE_ID,
+                                          monthlyTemplate: null,
+                                        },
+                                  )
+                                }
+                                className="min-w-0 flex-1 cursor-pointer text-left"
+                              >
+                                <p className="truncate font-semibold text-ink">
+                                  Template System ({catSlot})
+                                </p>
+                                <p className="truncate text-[10px] text-ink-muted">
+                                  Format bawaan matriks {catSlot}
+                                </p>
+                              </button>
+                              {!categoryActiveTemplate && (
+                                <IoCheckmark className="h-3.5 w-3.5 shrink-0 text-accent" />
+                              )}
                             </div>
-                          ) : (
-                            <p className="text-[11px] text-ink-muted">
-                              Belum ada file khusus untuk slot {catSlot}.
-                            </p>
-                          )}
+
+                            {categorySlotList.map((tpl) => {
+                              const active =
+                                tpl.id === categoryActiveTemplate?.id;
+                              return (
+                                <div
+                                  key={tpl.id}
+                                  className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                                    active
+                                      ? 'border-accent/55 bg-accent/10'
+                                      : 'border-line/10 bg-surface/45'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateSelectedCategoryCfg((prev) =>
+                                        catSlot === 'mingguan'
+                                          ? {
+                                              ...prev,
+                                              selectedWeeklyTemplateId: tpl.id,
+                                              weeklyTemplate: tpl,
+                                            }
+                                          : {
+                                              ...prev,
+                                              selectedMonthlyTemplateId: tpl.id,
+                                              monthlyTemplate: tpl,
+                                            },
+                                      )
+                                    }
+                                    className="min-w-0 flex-1 cursor-pointer text-left"
+                                  >
+                                    <p className="truncate font-semibold text-ink">
+                                      {tpl.fileName}
+                                    </p>
+                                    <p className="truncate text-[10px] text-ink-muted">
+                                      {tpl.columns.length} kolom
+                                      {tpl.detectedPaperSize
+                                        ? ` · ${getPaperLabel(tpl.detectedPaperSize)}`
+                                        : ''}
+                                    </p>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateSelectedCategoryCfg((prev) => {
+                                        const nextList =
+                                          categorySlotList.filter(
+                                            (x) => x.id !== tpl.id,
+                                          );
+                                        const nextAct = nextList[0] ?? null;
+                                        return catSlot === 'mingguan'
+                                          ? {
+                                              ...prev,
+                                              weeklyTemplates: nextList,
+                                              selectedWeeklyTemplateId:
+                                                nextAct?.id ??
+                                                SYSTEM_TEMPLATE_ID,
+                                              weeklyTemplate: nextAct,
+                                            }
+                                          : {
+                                              ...prev,
+                                              monthlyTemplates: nextList,
+                                              selectedMonthlyTemplateId:
+                                                nextAct?.id ??
+                                                SYSTEM_TEMPLATE_ID,
+                                              monthlyTemplate: nextAct,
+                                            };
+                                      })
+                                    }
+                                    aria-label={`Hapus ${tpl.fileName}`}
+                                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-ink-muted hover:text-rose-500"
+                                  >
+                                    <IoTrashOutline className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
 
@@ -1491,7 +1643,7 @@ export default function SettingsTemplateReportSection({
                           </div>
                           {(currentCategoryCfg.titleSource ??
                             draft.titleSource) === 'file' ? (
-                            <div className="flex h-9 items-center rounded-lg border border-line/10 bg-surface/65 px-2.5 text-xs text-ink-muted">
+                            <div className="flex h-9 items-center rounded-lg border border-line/10 bg-surface/45 px-2.5 text-xs text-ink-muted">
                               <span className="truncate">
                                 {categoryActiveTemplate?.detectedTitle
                                   ? `Dari file: ${categoryActiveTemplate.detectedTitle}`
@@ -1537,7 +1689,7 @@ export default function SettingsTemplateReportSection({
                           </div>
                           {(currentCategoryCfg.paperSizeSource ??
                             draft.paperSizeSource) === 'file' ? (
-                            <div className="flex h-9 items-center rounded-lg border border-line/10 bg-surface/65 px-2.5 text-xs text-ink-muted">
+                            <div className="flex h-9 items-center rounded-lg border border-line/10 bg-surface/45 px-2.5 text-xs text-ink-muted">
                               {categoryActiveTemplate?.detectedPaperSize
                                 ? `Dari file: ${getPaperLabel(categoryActiveTemplate.detectedPaperSize)}`
                                 : `Ikut kertas default (${getPaperLabel(draft.defaultPaperSize)})`}
@@ -1628,7 +1780,7 @@ export default function SettingsTemplateReportSection({
         </section>
 
         {/* BAGIAN 3: IDENTITAS PERUSAHAAN / TOKO / INSTANSI */}
-        <section className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/90 p-4">
+        <section className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
           <h2 className="text-sm font-bold text-ink">
             Identitas Perusahaan, Toko & Instansi
           </h2>
@@ -1645,7 +1797,7 @@ export default function SettingsTemplateReportSection({
               className="hidden"
             />
             {draft.storeLogoDataUrl ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-line/15 bg-canvas/55 p-2.5">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-line/15 bg-canvas/40 p-2.5">
                 <div className="flex h-14 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line/10 bg-white p-1.5">
                   <img
                     src={draft.storeLogoDataUrl}
@@ -1673,7 +1825,7 @@ export default function SettingsTemplateReportSection({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line/15 bg-canvas/55 p-3 text-center">
+              <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line/15 bg-canvas/40 p-3 text-center">
                 <button
                   type="button"
                   onClick={() => logoInputRef.current?.click()}
@@ -1785,7 +1937,7 @@ export default function SettingsTemplateReportSection({
                 className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
               />
             ) : (
-              <div className="flex h-10 items-center rounded-xl border border-line/10 bg-canvas/55 px-3.5 text-xs text-ink-muted">
+              <div className="flex h-10 items-center rounded-xl border border-line/10 bg-canvas/40 px-3.5 text-xs text-ink-muted">
                 Footer report dinonaktifkan (tidak tampil di PDF)
               </div>
             )}
@@ -1793,7 +1945,7 @@ export default function SettingsTemplateReportSection({
         </section>
 
         {/* BAGIAN 4: TANDA TANGAN PER AKUN */}
-        <section className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/90 p-4">
+        <section className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
           <h2 className="text-sm font-bold text-ink">
             Tanda Tangan Laporan
           </h2>
@@ -1836,7 +1988,7 @@ export default function SettingsTemplateReportSection({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line/15 bg-canvas/55 p-3.5 text-center">
+              <div className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-line/15 bg-canvas/40 p-3.5 text-center">
                 <button
                   type="button"
                   onClick={() => signatureInputRef.current?.click()}
@@ -1908,7 +2060,7 @@ export default function SettingsTemplateReportSection({
                   disabled
                   value=""
                   placeholder="Ikut nama akun"
-                  className="h-10 w-full cursor-not-allowed rounded-xl border border-line/10 bg-canvas/55 px-3 text-xs text-ink-3 placeholder:text-ink-muted focus:outline-none"
+                  className="h-10 w-full cursor-not-allowed rounded-xl border border-line/10 bg-canvas/40 px-3 text-xs text-ink-3 placeholder:text-ink-muted focus:outline-none"
                 />
               ) : (
                 <input
@@ -1982,7 +2134,7 @@ export default function SettingsTemplateReportSection({
         </section>
 
         {/* BAGIAN 5: JUDUL, KERTAS, MARGIN & ORIENTASI */}
-        <section className="space-y-4 rounded-2xl border border-line/15 bg-surface/90 p-4">
+        <section className="space-y-4 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
           <h2 className="text-sm font-bold text-ink">
             Judul, Kertas &amp; Margin PDF
           </h2>
@@ -1998,16 +2150,17 @@ export default function SettingsTemplateReportSection({
                 </label>
                 <SourceModeToggle
                   value={draft.titleSource}
+                  fileLabel={isUsingSystemTemplate ? 'Otomatis' : 'Ikut File'}
                   ariaLabel="Sumber judul laporan"
                   onChange={(next) =>
                     setDraft((prev) => ({...prev, titleSource: next}))
                   }
                 />
               </div>
-              {draft.titleSource === 'file' ? (
-                <div className="flex h-11 items-center rounded-xl border border-line/10 bg-canvas/55 px-3.5 text-xs text-ink-3">
+              {draft.titleSource === 'file' && referenceDetectedTemplate ? (
+                <div className="flex h-11 items-center rounded-xl border border-line/10 bg-canvas/40 px-3.5 text-xs text-ink-3">
                   <span className="truncate">
-                    {referenceDetectedTemplate?.detectedTitle
+                    {referenceDetectedTemplate.detectedTitle
                       ? `Dari file: ${referenceDetectedTemplate.detectedTitle}`
                       : `Standar: ${draft.headerTitle || 'Laporan Penjualan'}`}
                   </span>
@@ -2016,14 +2169,16 @@ export default function SettingsTemplateReportSection({
                 <input
                   id="pdf-header-title"
                   type="text"
-                  value={draft.headerTitle}
-                  onChange={(e) =>
+                  value={draft.titleSource === 'file' ? '' : draft.headerTitle}
+                  onChange={(e) => {
+                    const val = e.target.value;
                     setDraft((prev) => ({
                       ...prev,
-                      headerTitle: e.target.value,
-                    }))
-                  }
-                  placeholder="Laporan Penjualan"
+                      titleSource: val.trim() ? 'manual' : 'file',
+                      headerTitle: val || 'Laporan Penjualan',
+                    }));
+                  }}
+                  placeholder="Otomatis sesuai kategori (atau ketik judul khusus)"
                   className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
                 />
               )}
@@ -2035,10 +2190,11 @@ export default function SettingsTemplateReportSection({
                   htmlFor="pdf-header-subtitle"
                   className="text-xs font-medium text-ink-3"
                 >
-                  Subjudul Laporan
+                  Subjudul / Periode Laporan
                 </label>
                 <SourceModeToggle
                   value={draft.subtitleSource}
+                  fileLabel={isUsingSystemTemplate ? 'Otomatis' : 'Ikut File'}
                   ariaLabel="Sumber subjudul laporan"
                   onChange={(next) =>
                     setDraft((prev) => ({
@@ -2048,10 +2204,10 @@ export default function SettingsTemplateReportSection({
                   }
                 />
               </div>
-              {draft.subtitleSource === 'file' ? (
-                <div className="flex h-11 items-center rounded-xl border border-line/10 bg-canvas/55 px-3.5 text-xs text-ink-3">
+              {draft.subtitleSource === 'file' && referenceDetectedTemplate ? (
+                <div className="flex h-11 items-center rounded-xl border border-line/10 bg-canvas/40 px-3.5 text-xs text-ink-3">
                   <span className="truncate">
-                    {referenceDetectedTemplate?.detectedSubtitle
+                    {referenceDetectedTemplate.detectedSubtitle
                       ? `Dari file: ${referenceDetectedTemplate.detectedSubtitle}`
                       : draft.headerSubtitle
                         ? `Standar: ${draft.headerSubtitle}`
@@ -2062,14 +2218,18 @@ export default function SettingsTemplateReportSection({
                 <input
                   id="pdf-header-subtitle"
                   type="text"
-                  value={draft.headerSubtitle}
-                  onChange={(e) =>
+                  value={
+                    draft.subtitleSource === 'file' ? '' : draft.headerSubtitle
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
                     setDraft((prev) => ({
                       ...prev,
-                      headerSubtitle: e.target.value,
-                    }))
-                  }
-                  placeholder="Opsional (mis. Rekap Penjualan Kasir)"
+                      subtitleSource: val.trim() ? 'manual' : 'file',
+                      headerSubtitle: val,
+                    }));
+                  }}
+                  placeholder="Otomatis periode tanggal/bulan (atau ketik manual)"
                   className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
                 />
               )}
@@ -2083,6 +2243,7 @@ export default function SettingsTemplateReportSection({
               </span>
               <SourceModeToggle
                 value={draft.paperSizeSource}
+                fileLabel={isUsingSystemTemplate ? 'Otomatis' : 'Ikut File'}
                 ariaLabel="Sumber ukuran kertas"
                 onChange={(next) =>
                   setDraft((prev) => ({...prev, paperSizeSource: next}))
@@ -2090,7 +2251,7 @@ export default function SettingsTemplateReportSection({
               />
             </div>
             {draft.paperSizeSource === 'file' ? (
-              <div className="flex h-10 items-center rounded-xl border border-line/10 bg-canvas/55 px-3.5 text-xs text-ink-3">
+              <div className="flex h-10 items-center rounded-xl border border-line/10 bg-canvas/40 px-3.5 text-xs text-ink-3">
                 <span>
                   {referenceDetectedTemplate?.detectedPaperSize
                     ? `Otomatis ikut file (${getPaperLabel(referenceDetectedTemplate.detectedPaperSize)})`
@@ -2134,6 +2295,7 @@ export default function SettingsTemplateReportSection({
                 </span>
                 <SourceModeToggle
                   value={draft.orientationSource}
+                  fileLabel={isUsingSystemTemplate ? 'Otomatis' : 'Ikut File'}
                   ariaLabel="Sumber orientasi"
                   onChange={(next) =>
                     setDraft((prev) => ({
@@ -2144,7 +2306,7 @@ export default function SettingsTemplateReportSection({
                 />
               </div>
               {draft.orientationSource === 'file' ? (
-                <div className="flex h-10 items-center rounded-xl border border-line/10 bg-canvas/55 px-3.5 text-xs text-ink-3">
+                <div className="flex h-10 items-center rounded-xl border border-line/10 bg-canvas/40 px-3.5 text-xs text-ink-3">
                   {referenceDetectedTemplate?.detectedOrientation
                     ? `Dari file: ${referenceDetectedTemplate.detectedOrientation === 'landscape' ? 'Landscape' : 'Portrait'}`
                     : 'Default Matriks: Landscape'}
@@ -2183,6 +2345,7 @@ export default function SettingsTemplateReportSection({
                 <span className="text-xs font-medium text-ink-3">Margin</span>
                 <SourceModeToggle
                   value={draft.marginSource}
+                  fileLabel={isUsingSystemTemplate ? 'Otomatis' : 'Ikut File'}
                   ariaLabel="Sumber margin"
                   onChange={(next) =>
                     setDraft((prev) => ({...prev, marginSource: next}))
@@ -2190,7 +2353,7 @@ export default function SettingsTemplateReportSection({
                 />
               </div>
               {draft.marginSource === 'file' ? (
-                <div className="flex h-10 items-center rounded-xl border border-line/10 bg-canvas/55 px-3.5 text-xs text-ink-3">
+                <div className="flex h-10 items-center rounded-xl border border-line/10 bg-canvas/40 px-3.5 text-xs text-ink-3">
                   {referenceDetectedTemplate?.detectedMargin
                     ? `Dari file: ${getMarginLabel(referenceDetectedTemplate.detectedMargin)}`
                     : 'Default Matriks: Sempit'}

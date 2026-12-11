@@ -35,10 +35,14 @@ import ReportView, {
   ReportHeader,
   formatRupiah,
   useReportData,
+  useReportProductOrdering,
   type ReportDetailTab,
   type ReportPeriod,
 } from './components/ReportView.tsx';
-import SettingsView, {type SettingsSectionId} from './components/SettingsView.tsx';
+import SettingsView, {
+  SettingsBackHeader,
+  type SettingsSectionId,
+} from './components/SettingsView.tsx';
 import ToastContainer, {
   type ToastDetailItem,
   type ToastItem,
@@ -47,6 +51,8 @@ import ToastContainer, {
 } from './components/ToastContainer.tsx';
 import TopHeader from './components/TopHeader.tsx';
 import {
+  DEFAULT_PDF_SETTINGS,
+  DEFAULT_THEME_SETTINGS,
   generateInvoiceCode,
   useMasterStore,
   type EposBackupData,
@@ -166,10 +172,12 @@ export default function App() {
   const [reportDetailTab, setReportDetailTab] =
     useState<ReportDetailTab>('transaksi');
   const [reportHeaderHeight, setReportHeaderHeight] = useState(0);
+  const [settingsHeaderHeight, setSettingsHeaderHeight] = useState(0);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [stockExportModalOpen, setStockExportModalOpen] = useState(false);
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId | null>(null);
+  const [staffRoleInfoOpen, setStaffRoleInfoOpen] = useState(false);
   const [isLoggedOut, setIsLoggedOut] = useState<boolean>(() => {
     try {
       return localStorage.getItem('epos_logged_out') === '1';
@@ -225,6 +233,124 @@ export default function App() {
         window.clearTimeout(tabDoneTimerRef.current);
       }
     };
+  }, []);
+
+  // Sync browser/mobile hardware Back button with sub-menus, detail views, and global modals
+  const suppressNextPopCountRef = useRef(0);
+  const hasSubViewOpen =
+    !isLoggedOut &&
+    ((activeTab === 'settings' && settingsSection !== null) ||
+      (activeTab === 'home' &&
+        (selectedHomeProductId !== null || homeShowHistory || homeCartOpen)) ||
+      (activeTab === 'master-data' && selectedMasterProductId !== null) ||
+      (activeTab === 'inventory' &&
+        (invSelectedProductId !== null || invShowAllHistory)));
+  const hasModalOpen =
+    confirmDialog !== null ||
+    (!isLoggedOut && (exportModalOpen || stockExportModalOpen));
+  const targetHistoryDepth = (hasSubViewOpen ? 1 : 0) + (hasModalOpen ? 1 : 0);
+
+  const handleHardwareBackRef = useRef<() => void>(() => {});
+  handleHardwareBackRef.current = () => {
+    if (confirmDialog !== null) {
+      setConfirmDialog(null);
+      return;
+    }
+    if (exportModalOpen) {
+      setExportModalOpen(false);
+      return;
+    }
+    if (stockExportModalOpen) {
+      setStockExportModalOpen(false);
+      return;
+    }
+    if (activeTab === 'settings' && settingsSection !== null) {
+      if (staffRoleInfoOpen) {
+        setStaffRoleInfoOpen(false);
+        return;
+      }
+      startUiTransition(() => {
+        setSettingsSection(null);
+      });
+      return;
+    }
+    if (activeTab === 'home') {
+      if (selectedHomeProductId !== null) {
+        startUiTransition(() => {
+          setSelectedHomeProductId(null);
+          setHomeHistoryFilter('semua');
+        });
+        return;
+      }
+      if (homeShowHistory) {
+        startUiTransition(() => {
+          setHomeShowHistory(false);
+          setHomeHistoryFilter('semua');
+        });
+        return;
+      }
+      if (homeCartOpen) {
+        setHomeCartOpen(false);
+        return;
+      }
+    }
+    if (activeTab === 'master-data' && selectedMasterProductId !== null) {
+      startUiTransition(() => {
+        setSelectedMasterProductId(null);
+        setMasterHistoryFilter('semua');
+      });
+      return;
+    }
+    if (
+      activeTab === 'inventory' &&
+      (invSelectedProductId !== null || invShowAllHistory)
+    ) {
+      startUiTransition(() => {
+        setInvSelectedProductId(null);
+        setInvShowAllHistory(false);
+        setInvHistoryFilter('semua');
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rawDepth = window.history.state?.__eposDepth;
+    const currentDepth = typeof rawDepth === 'number' ? rawDepth : 0;
+
+    if (targetHistoryDepth > currentDepth) {
+      try {
+        for (let d = currentDepth + 1; d <= targetHistoryDepth; d++) {
+          window.history.pushState({__eposDepth: d}, '');
+        }
+      } catch {
+        // Ignore restricted history environments
+      }
+    } else if (targetHistoryDepth < currentDepth) {
+      const delta = currentDepth - targetHistoryDepth;
+      suppressNextPopCountRef.current += delta;
+      try {
+        window.history.go(-delta);
+      } catch {
+        suppressNextPopCountRef.current = Math.max(
+          0,
+          suppressNextPopCountRef.current - delta,
+        );
+      }
+    }
+  }, [targetHistoryDepth]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      if (suppressNextPopCountRef.current > 0) {
+        suppressNextPopCountRef.current -= 1;
+        return;
+      }
+      handleHardwareBackRef.current();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const triggerLightningTransition = useCallback(
@@ -307,6 +433,7 @@ export default function App() {
     offset: reportOffset,
     selectedKey: reportSelectedKey,
   });
+  const reportProductOrdering = useReportProductOrdering(reportData);
 
   const isInventoryHistoryView =
     invShowAllHistory || invSelectedProductId !== null;
@@ -1194,7 +1321,11 @@ export default function App() {
             ) : undefined
           }
           onChildrenHeightChange={
-            activeTab === 'report' ? setReportHeaderHeight : undefined
+            activeTab === 'report'
+              ? setReportHeaderHeight
+              : activeTab === 'settings'
+                ? setSettingsHeaderHeight
+                : undefined
           }
         >
           <AnimatePresence mode="wait" initial={false}>
@@ -1417,11 +1548,57 @@ export default function App() {
                   }}
                   detailTab={reportDetailTab}
                   onDetailTabChange={(nextTab) => {
+                    if (nextTab !== 'produk') {
+                      reportProductOrdering.closeReorderMode();
+                    }
                     startUiTransition(() => {
                       setReportDetailTab(nextTab);
                     });
                   }}
                   reportData={reportData}
+                  productOrdering={reportProductOrdering}
+                />
+              </motion.div>
+            )}
+            {activeTab === 'settings' && settingsSection !== null && (
+              <motion.div
+                key={`settings-back-header-${settingsSection}`}
+                initial={{opacity: 0}}
+                animate={{opacity: 1}}
+                exit={{opacity: 0}}
+                transition={HEADER_CONTROL_TRANSITION}
+              >
+                <SettingsBackHeader
+                  activeSection={settingsSection}
+                  onBack={() => {
+                    setStaffRoleInfoOpen(false);
+                    startUiTransition(() => {
+                      setSettingsSection(null);
+                    });
+                  }}
+                  onResetThemes={() => {
+                    setThemeSettings(DEFAULT_THEME_SETTINGS);
+                    notify(
+                      'Tema dikembalikan ke Gelap Pekat · Cyan E·POS',
+                      'info',
+                    );
+                  }}
+                  onResetTemplateReport={() => {
+                    setConfirmDialog({
+                      title: 'Reset Pengaturan Report?',
+                      message:
+                        'Semua template, aturan kategori, tanda tangan, dan tata letak PDF akan dikembalikan ke standar awal.',
+                      confirmLabel: 'Reset',
+                      onConfirm: () => {
+                        setPdfSettings(DEFAULT_PDF_SETTINGS);
+                        notify(
+                          'Pengaturan Template Report direset ke default',
+                          'info',
+                        );
+                      },
+                    });
+                  }}
+                  onOpenStaffRoleInfo={() => setStaffRoleInfoOpen(true)}
                 />
               </motion.div>
             )}
@@ -1558,6 +1735,7 @@ export default function App() {
                   reportData={reportData}
                   detailTab={reportDetailTab}
                   topOffsetPx={reportHeaderHeight}
+                  productOrdering={reportProductOrdering}
                   onCancelTransactionGroup={handleCancelTransactionGroup}
                   onReverseTransactionGroup={handleReverseTransactionGroup}
                   onDeleteTransactionGroup={handleDeleteTransactionGroup}
@@ -1567,10 +1745,12 @@ export default function App() {
                 <SettingsView
                   activeSection={settingsSection}
                   onSelectSection={(section) => {
+                    setStaffRoleInfoOpen(false);
                     startUiTransition(() => {
                       setSettingsSection(section);
                     });
                   }}
+                  topOffsetPx={settingsHeaderHeight}
                   userProfile={userProfile}
                   onSaveUserProfile={handleSaveUserProfile}
                   pdfSettings={pdfSettings}
@@ -1581,6 +1761,8 @@ export default function App() {
                   activeStaffId={activeStaffId}
                   onSaveStaffList={handleSaveStaffList}
                   onSwitchActiveStaff={handleSwitchActiveStaff}
+                  staffRoleInfoOpen={staffRoleInfoOpen}
+                  onCloseStaffRoleInfo={() => setStaffRoleInfoOpen(false)}
                   backupData={{
                     categories,
                     products,

@@ -67,7 +67,7 @@ export default function LoginGateView({
         initial={{opacity: 0, y: 12}}
         animate={{opacity: 1, y: 0}}
         transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
-        className="w-full max-w-md space-y-6 rounded-3xl border border-line/15 bg-surface/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.3)]"
+        className="w-full max-w-md space-y-6 rounded-3xl border border-line/15 bg-surface/68 p-6 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_60px_rgba(0,0,0,0.3)]"
       >
         <div className="flex flex-col items-center text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/35 bg-accent/15 text-accent">
@@ -93,7 +93,7 @@ export default function LoginGateView({
 
         {pendingMember ? (
           <form onSubmit={handleSubmitPin} className="space-y-4">
-            <div className="flex items-center gap-3 rounded-2xl border border-line/15 bg-canvas/70 p-3">
+            <div className="flex items-center gap-3 rounded-2xl border border-line/15 bg-canvas/50 p-3 backdrop-blur-[10px]">
               {pendingMember.avatarDataUrl ? (
                 <img
                   src={pendingMember.avatarDataUrl}
@@ -135,7 +135,7 @@ export default function LoginGateView({
                   if (pinError) setPinError('');
                 }}
                 placeholder="••••"
-                className="h-12 w-full rounded-xl border border-line/15 bg-canvas px-4 text-center text-lg font-bold tracking-[0.4em] text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                className="h-12 w-full rounded-xl border border-line/15 bg-canvas/55 px-4 text-center text-lg font-bold tracking-[0.4em] text-ink placeholder:text-ink-subtle backdrop-blur-[10px] focus:border-accent focus:outline-none"
               />
               {pinError && (
                 <p className="mt-1.5 text-xs font-medium text-rose-500">
@@ -172,7 +172,7 @@ export default function LoginGateView({
                 key={member.id}
                 type="button"
                 onClick={() => handleSelectAccount(member)}
-                className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-line/15 bg-canvas/75 p-3 text-left transition-colors hover:border-accent/55 hover:bg-accent/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-line/15 bg-canvas/55 p-3 text-left backdrop-blur-[10px] transition-colors hover:border-accent/55 hover:bg-accent/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 {member.avatarDataUrl ? (
                   <img

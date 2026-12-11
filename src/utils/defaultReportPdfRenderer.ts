@@ -29,6 +29,7 @@ export interface DefaultMatrixPdfParams {
   signatoryName: string;
   signatoryTitle: string;
   roleSigConfig?: RoleSignatureConfig;
+  additionalNotes?: string[];
 }
 
 export interface CategorySheetGroup {
@@ -212,6 +213,7 @@ export function collectMidPeriodPriceChangeNotes(
   scopedProducts: ProductItem[],
   startMs: number,
   endMs: number,
+  numbered = true,
 ): string[] {
   const entries: Array<{
     changedMs: number;
@@ -238,12 +240,36 @@ export function collectMidPeriodPriceChangeNotes(
 
   entries.sort((a, b) => a.changedMs - b.changedMs);
 
-  return entries.map((entry) => {
+  return entries.map((entry, idx) => {
     const dt = new Date(entry.changedMs);
     const dd = String(dt.getDate()).padStart(2, '0');
     const mmShort = ID_MONTH_SHORT[dt.getMonth()] ?? '';
-    return `- ${dd} ${mmShort}: ${entry.productName} berubah harga dari Rp. ${formatDotInt(entry.oldPrice)} menjadi Rp. ${formatDotInt(entry.newPrice)}`;
+    const yyyy = dt.getFullYear();
+    const text = `Tgl ${dd} ${mmShort} ${yyyy}: ${entry.productName} berubah harga dari Rp. ${formatDotInt(entry.oldPrice)} menjadi Rp. ${formatDotInt(entry.newPrice)}`;
+    return numbered ? `${idx + 1}. ${text}` : text;
   });
+}
+
+export function buildNumberedReportNotes(
+  scopedProducts: ProductItem[],
+  startMs: number,
+  endMs: number,
+  additionalNotes?: string[],
+): string[] {
+  const priceNotes = collectMidPeriodPriceChangeNotes(
+    scopedProducts,
+    startMs,
+    endMs,
+    false,
+  );
+  const extraNotes = (additionalNotes ?? [])
+    .flatMap((item) => item.split(/\r?\n/))
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return [...priceNotes, ...extraNotes].map(
+    (line, idx) => `${idx + 1}. ${line}`,
+  );
 }
 
 function drawAccountingRp(
@@ -677,6 +703,7 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
     signatoryName,
     signatoryTitle,
     roleSigConfig,
+    additionalNotes,
   } = params;
 
   const {days, periodText, startMs, endMs} = buildPeriodRange({
@@ -726,10 +753,11 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       scopedProducts: sheet.products,
       txByProduct,
     });
-    const noteLines = collectMidPeriodPriceChangeNotes(
+    const noteLines = buildNumberedReportNotes(
       sheet.products,
       startMs,
       endMs,
+      additionalNotes,
     );
 
     const rawTitle = sheet.id ? sheetCfg.title : effectiveTitle;
@@ -1600,6 +1628,7 @@ export interface DailyReceiptPdfParams {
   signatoryTitle: string;
   roleSigConfig?: RoleSignatureConfig;
   singleContinuousPage?: boolean;
+  additionalNotes?: string[];
 }
 
 export interface DailySoldCategorySection {
@@ -2261,11 +2290,12 @@ export function renderDailyReceiptReportPdf(
     y += grandBarH + 5;
   }
 
-  // Mid-period price change notes under Catatan if any occurred on this date
-  const noteLines = collectMidPeriodPriceChangeNotes(
+  // Mid-period price change notes + additional notes under Catatan
+  const noteLines = buildNumberedReportNotes(
     scopedProducts,
     startMs,
     endMs,
+    params.additionalNotes,
   );
   if (noteLines.length > 0) {
     doc.setFont('helvetica', 'normal');

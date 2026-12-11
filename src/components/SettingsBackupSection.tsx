@@ -1,12 +1,10 @@
 import {useRef, useState, type ChangeEvent} from 'react';
 import {
-  IoArrowBack,
   IoCheckmarkCircleOutline,
   IoCloudDownloadOutline,
   IoCloudUploadOutline,
   IoClose,
   IoDocumentTextOutline,
-  IoServerOutline,
   IoWarningOutline,
 } from 'react-icons/io5';
 import {
@@ -24,7 +22,6 @@ interface SettingsBackupSectionProps {
   onRestoreBackup: (data: EposBackupData) => void;
   onRunHeavyTask?: (task: () => void | Promise<void>) => Promise<void>;
   onRequestConfirm: (dialog: ConfirmDialogState) => void;
-  onBack: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
 }
 
@@ -66,7 +63,6 @@ export default function SettingsBackupSection({
   onRestoreBackup,
   onRunHeavyTask,
   onRequestConfirm,
-  onBack,
   onNotify,
 }: SettingsBackupSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -174,31 +170,8 @@ export default function SettingsBackupSection({
 
   return (
     <div className="space-y-4">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 hover:text-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <IoArrowBack className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Kembali</span>
-        </button>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
-          <IoServerOutline className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-base font-bold text-ink">Backup & Restore</h1>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            Cadangkan seluruh data toko ke file JSON atau pulihkan data dari cadangan.
-          </p>
-        </div>
-      </div>
-
       {/* Ringkasan Data Tersimpan */}
-      <div className="space-y-3 rounded-2xl border border-line/15 bg-surface/90 p-4">
+      <div className="space-y-3 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-ink">Ringkasan Data Saat Ini</h2>
           <span className="text-[11px] text-ink-muted">
@@ -219,7 +192,7 @@ export default function SettingsBackupSection({
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-xl border border-line/10 bg-canvas/70 px-2.5 py-2 text-center"
+              className="rounded-xl border border-line/10 bg-canvas/50 px-2.5 py-2 text-center"
             >
               <span className="block text-base font-bold tabular-nums text-ink">
                 {stat.value}
@@ -233,7 +206,7 @@ export default function SettingsBackupSection({
       </div>
 
       {/* Backup Card */}
-      <div className="space-y-3 rounded-2xl border border-line/15 bg-surface/90 p-4">
+      <div className="space-y-3 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
         <div>
           <h2 className="text-sm font-bold text-ink">Cadangkan Data (Backup)</h2>
           <p className="mt-0.5 text-xs text-ink-muted">
@@ -252,7 +225,7 @@ export default function SettingsBackupSection({
       </div>
 
       {/* Restore Card */}
-      <div className="space-y-3 rounded-2xl border border-line/15 bg-surface/90 p-4">
+      <div className="space-y-3 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
         <div>
           <h2 className="text-sm font-bold text-ink">Pulihkan Data (Restore)</h2>
           <p className="mt-0.5 text-xs text-ink-muted">
@@ -269,7 +242,7 @@ export default function SettingsBackupSection({
         />
 
         {!pendingRestore ? (
-          <div className="flex min-h-[96px] items-center justify-center rounded-xl border border-dashed border-line/20 bg-canvas/55 p-4">
+          <div className="flex min-h-[96px] items-center justify-center rounded-xl border border-dashed border-line/20 bg-canvas/40 p-4">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}

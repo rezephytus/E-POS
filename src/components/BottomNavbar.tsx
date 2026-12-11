@@ -72,7 +72,7 @@ export default function BottomNavbar({
   return (
     <nav
       aria-label="Navigasi utama"
-      className="fixed bottom-0 inset-x-0 z-50 border-t border-line/10 bg-canvas/45 backdrop-blur-[18px] backdrop-saturate-150 pb-[max(0px,calc(env(safe-area-inset-bottom)-14px))]"
+      className="fixed bottom-0 inset-x-0 z-50 border-t border-line/10 bg-canvas/35 backdrop-blur-[10px] backdrop-saturate-150 pb-[max(0px,calc(env(safe-area-inset-bottom)-14px))]"
     >
       <div className="mx-auto grid h-14 max-w-2xl grid-cols-5 items-stretch">
         {NAV_ITEMS.map((item) => {

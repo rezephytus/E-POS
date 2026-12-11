@@ -49,14 +49,14 @@ export default function ConfirmDialog({dialog, onClose}: ConfirmDialogProps) {
               onClose();
             }
           }}
-          className="fixed inset-0 z-[90] flex items-center justify-center overscroll-none bg-black/35 dark:bg-black/50 p-4 backdrop-blur-[14px]"
+          className="fixed inset-0 z-[90] flex items-center justify-center overscroll-none bg-black/30 dark:bg-black/45 p-4 backdrop-blur-[10px]"
         >
           <motion.div
             initial={{opacity: 0, scale: 0.96, y: 8}}
             animate={{opacity: 1, scale: 1, y: 0}}
             exit={{opacity: 0, scale: 0.96, y: 8}}
             transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-            className="w-full max-w-sm rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_20px_48px_rgba(0,0,0,0.45)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.9)]"
+            className="w-full max-w-sm rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_20px_48px_rgba(0,0,0,0.45)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">

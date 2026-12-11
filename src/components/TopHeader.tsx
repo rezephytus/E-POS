@@ -35,7 +35,7 @@ export default function TopHeader({
   }, [children, onChildrenHeightChange]);
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 bg-canvas/45 backdrop-blur-[18px] backdrop-saturate-150 pt-[env(safe-area-inset-top)]">
+    <header className="fixed top-0 inset-x-0 z-50 bg-canvas/35 backdrop-blur-[10px] backdrop-saturate-150 pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex h-[52px] max-w-2xl items-center justify-between gap-3 px-4 sm:px-6">
         <a
           href="/"

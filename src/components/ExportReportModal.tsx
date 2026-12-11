@@ -2,12 +2,14 @@ import {jsPDF} from 'jspdf';
 import {AnimatePresence, motion} from 'motion/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {
+  IoAddOutline,
   IoCheckmark,
   IoChevronDown,
   IoClose,
   IoDocumentTextOutline,
   IoDownloadOutline,
   IoOptionsOutline,
+  IoTrashOutline,
 } from 'react-icons/io5';
 import {
   STAFF_ROLE_OPTIONS,
@@ -25,6 +27,7 @@ import {
 import {
   buildCategorySheets,
   buildDailySoldSections,
+  buildNumberedReportNotes,
   collectMidPeriodPriceChangeNotes,
   renderDailyReceiptReportPdf,
   renderDefaultMatrixReportPdf,
@@ -189,6 +192,58 @@ export default function ExportReportModal({
     pdfSettings.defaultPaperSize,
   );
   const [format, setFormat] = useState<ExportFileFormat>('pdf');
+  const [includeAdditionalNotes, setIncludeAdditionalNotes] = useState<boolean>(
+    () => {
+      try {
+        const raw = localStorage.getItem('epos_export_additional_notes');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return Boolean(parsed?.enabled);
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+      return false;
+    },
+  );
+  const [additionalNoteItems, setAdditionalNoteItems] = useState<string[]>(
+    () => {
+      try {
+        const raw = localStorage.getItem('epos_export_additional_notes');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed?.items) && parsed.items.length > 0) {
+            return parsed.items.map((item: unknown) => String(item ?? ''));
+          }
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+      return [''];
+    },
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'epos_export_additional_notes',
+        JSON.stringify({
+          enabled: includeAdditionalNotes,
+          items: additionalNoteItems,
+        }),
+      );
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [includeAdditionalNotes, additionalNoteItems]);
+
+  const cleanedAdditionalNotes = useMemo(
+    () =>
+      includeAdditionalNotes
+        ? additionalNoteItems.map((item) => item.trim()).filter(Boolean)
+        : [],
+    [includeAdditionalNotes, additionalNoteItems],
+  );
 
   // Custom dropdown open states
   const [openMenu, setOpenMenu] = useState<
@@ -379,6 +434,18 @@ export default function ExportReportModal({
       totalRevenue,
     };
   }, [groupedTransactions]);
+
+  const detectedPriceChangeNotes = useMemo(() => {
+    const scoped = categoryId
+      ? products.filter((p) => p.categoryId === categoryId)
+      : products;
+    return collectMidPeriodPriceChangeNotes(
+      scoped,
+      periodStartMs,
+      periodEndMs,
+      true,
+    );
+  }, [products, categoryId, periodStartMs, periodEndMs]);
 
   const selectedCategoryName = categoryId
     ? (categoryMap.get(categoryId) ?? 'Semua Kategori')
@@ -691,6 +758,23 @@ export default function ExportReportModal({
       }
     }
 
+    const scopedCsvProducts = categoryId
+      ? products.filter((p) => p.categoryId === categoryId)
+      : products;
+    const csvNotes = buildNumberedReportNotes(
+      scopedCsvProducts,
+      periodStartMs,
+      periodEndMs,
+      cleanedAdditionalNotes,
+    );
+    if (csvNotes.length > 0) {
+      rows.push('');
+      rows.push(['Catatan'].map(escapeCsvCell).join(','));
+      for (const noteLine of csvNotes) {
+        rows.push([noteLine].map(escapeCsvCell).join(','));
+      }
+    }
+
     const csv = `\uFEFF${rows.join('\r\n')}`;
     const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
@@ -738,6 +822,7 @@ export default function ExportReportModal({
           signatoryTitle,
           roleSigConfig,
           singleContinuousPage: true,
+          additionalNotes: cleanedAdditionalNotes,
         });
         targetFormat = [thermalW, Math.max(85, Math.ceil(measuredEndY + 6))];
       }
@@ -764,6 +849,7 @@ export default function ExportReportModal({
         signatoryTitle,
         roleSigConfig,
         singleContinuousPage: isThermal,
+        additionalNotes: cleanedAdditionalNotes,
       });
       doc.save(`epos-laporan-harian-${dailyDate}.pdf`);
       onNotify('Laporan Harian PDF berhasil dieksport', 'success');
@@ -820,6 +906,7 @@ export default function ExportReportModal({
         signatoryName,
         signatoryTitle,
         roleSigConfig,
+        additionalNotes: cleanedAdditionalNotes,
       });
       doc.save(`epos-laporan-${tab}-${toYmd(new Date())}.pdf`);
       onNotify('Laporan PDF berhasil dieksport', 'success');
@@ -876,10 +963,11 @@ export default function ExportReportModal({
             {txCount: sheetGroups.length, totalQty: 0, totalRevenue: 0},
           )
         : summary;
-      const sheetNotes = collectMidPeriodPriceChangeNotes(
+      const sheetNotes = buildNumberedReportNotes(
         sheet.products,
         periodStartMs,
         periodEndMs,
+        cleanedAdditionalNotes,
       );
 
       const sheetTemplate = sheetCfg.template ?? activeTemplate;
@@ -1463,7 +1551,7 @@ export default function ExportReportModal({
               onClose();
             }
           }}
-          className="fixed inset-0 z-[75] flex items-center justify-center overscroll-none bg-black/35 dark:bg-black/50 p-4 backdrop-blur-[14px]"
+          className="fixed inset-0 z-[75] flex items-center justify-center overscroll-none bg-black/30 dark:bg-black/45 p-4 backdrop-blur-[10px]"
         >
           <motion.div
             ref={modalBodyRef}
@@ -1471,7 +1559,7 @@ export default function ExportReportModal({
             animate={{opacity: 1, scale: 1, y: 0}}
             exit={{opacity: 0, scale: 0.96, y: 8}}
             transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-4 border-b border-line/10 pb-3.5">
@@ -1500,7 +1588,7 @@ export default function ExportReportModal({
             <div
               role="tablist"
               aria-label="Mode eksport laporan"
-              className="mt-4 grid grid-cols-3 gap-1 rounded-xl border border-line/15 bg-canvas p-1"
+              className="mt-4 grid grid-cols-3 gap-1 rounded-xl border border-line/15 bg-canvas/55 p-1"
             >
               {(['harian', 'mingguan', 'bulanan'] as const).map((mode) => {
                 const isActive = tab === mode;
@@ -1555,8 +1643,8 @@ export default function ExportReportModal({
                   }
                   className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3.5 text-sm transition-colors focus:outline-none ${
                     openMenu === 'category'
-                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                      : 'rounded-xl border-line/15 bg-canvas text-ink hover:border-line/25'
+                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                      : 'rounded-xl border-line/15 bg-canvas/55 text-ink hover:border-line/25'
                   }`}
                 >
                   <span className="truncate">{selectedCategoryName}</span>
@@ -1581,7 +1669,7 @@ export default function ExportReportModal({
                         height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                         opacity: {duration: 0.16, ease: 'easeOut'},
                       }}
-                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
+                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
                     >
                       <div className="max-h-52 overflow-y-auto p-1.5">
                         <button
@@ -1708,8 +1796,8 @@ export default function ExportReportModal({
                       }
                       className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3 text-sm transition-colors focus:outline-none ${
                         openMenu === 'month'
-                          ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                          : 'rounded-xl border-line/15 bg-canvas text-ink hover:border-line/25'
+                          ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                          : 'rounded-xl border-line/15 bg-canvas/55 text-ink hover:border-line/25'
                       }`}
                     >
                       <span className="truncate">
@@ -1734,7 +1822,7 @@ export default function ExportReportModal({
                             height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                             opacity: {duration: 0.16, ease: 'easeOut'},
                           }}
-                          className="absolute left-0 top-full z-50 w-full overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
+                          className="absolute left-0 top-full z-50 w-full overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
                         >
                           <div className="max-h-52 overflow-y-auto p-1.5">
                             {MONTH_NAMES.map((mName, idx) => (
@@ -1774,8 +1862,8 @@ export default function ExportReportModal({
                       }
                       className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3 text-sm tabular-nums transition-colors focus:outline-none ${
                         openMenu === 'year'
-                          ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                          : 'rounded-xl border-line/15 bg-canvas text-ink hover:border-line/25'
+                          ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                          : 'rounded-xl border-line/15 bg-canvas/55 text-ink hover:border-line/25'
                       }`}
                     >
                       <span>{selectedYear}</span>
@@ -1798,7 +1886,7 @@ export default function ExportReportModal({
                             height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                             opacity: {duration: 0.16, ease: 'easeOut'},
                           }}
-                          className="absolute right-0 top-full z-50 w-full overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
+                          className="absolute right-0 top-full z-50 w-full overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
                         >
                           <div className="max-h-52 overflow-y-auto p-1.5">
                             {yearOptions.map((y) => (
@@ -1843,8 +1931,8 @@ export default function ExportReportModal({
                   }
                   className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3.5 text-sm transition-colors focus:outline-none ${
                     openMenu === 'paper'
-                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                      : 'rounded-xl border-line/15 bg-canvas text-ink hover:border-line/25'
+                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                      : 'rounded-xl border-line/15 bg-canvas/55 text-ink hover:border-line/25'
                   }`}
                 >
                   <span className="truncate">{selectedPaperOption.label}</span>
@@ -1869,7 +1957,7 @@ export default function ExportReportModal({
                         height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                         opacity: {duration: 0.16, ease: 'easeOut'},
                       }}
-                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
+                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
                     >
                       <div className="max-h-52 overflow-y-auto p-1.5">
                         {PAPER_SIZE_OPTIONS.map((opt) => {
@@ -1920,7 +2008,7 @@ export default function ExportReportModal({
                         className={`flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold uppercase transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           isSelected
                             ? 'border-accent bg-accent/15 text-accent'
-                            : 'border-line/15 bg-canvas text-ink-3 hover:border-line/25 hover:text-ink'
+                            : 'border-line/15 bg-canvas/55 text-ink-3 hover:border-line/25 hover:text-ink'
                         }`}
                       >
                         <IoDocumentTextOutline
@@ -1970,6 +2058,117 @@ export default function ExportReportModal({
                     <span>Atur di Settings</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Catatan Laporan (Perubahan Harga Otomatis & Catatan Tambahan) */}
+              <div className="rounded-xl border border-line/15 bg-canvas/55 p-3 backdrop-blur-[10px]">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-ink">
+                      Catatan Tambahan
+                    </p>
+                    <p className="text-[11px] text-ink-muted">
+                      Mis. internal ambil/beli barang atau keterangan lainnya
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={includeAdditionalNotes}
+                    aria-label="Aktifkan catatan tambahan laporan"
+                    onClick={() => {
+                      const next = !includeAdditionalNotes;
+                      setIncludeAdditionalNotes(next);
+                      if (next && additionalNoteItems.length === 0) {
+                        setAdditionalNoteItems(['']);
+                      }
+                    }}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      includeAdditionalNotes
+                        ? 'border-accent bg-accent'
+                        : 'border-line/20 bg-surface-elevated/65'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                        includeAdditionalNotes ? 'translate-x-5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {detectedPriceChangeNotes.length > 0 && (
+                  <p className="mt-2 rounded-lg border border-accent/25 bg-accent/10 px-2.5 py-1.5 text-[11px] text-ink-2">
+                    <span className="font-semibold text-accent">
+                      {detectedPriceChangeNotes.length} perubahan harga
+                    </span>{' '}
+                    pada periode ini otomatis dicatat bernomor & bertanggal di bagian Catatan.
+                  </p>
+                )}
+
+                <AnimatePresence initial={false}>
+                  {includeAdditionalNotes && (
+                    <motion.div
+                      key="additional-notes-editor"
+                      initial={{opacity: 0, height: 0}}
+                      animate={{opacity: 1, height: 'auto'}}
+                      exit={{opacity: 0, height: 0}}
+                      transition={{duration: 0.18, ease: [0.22, 1, 0.36, 1]}}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-2.5 space-y-2 border-t border-line/10 pt-2.5">
+                        {additionalNoteItems.map((noteVal, idx) => (
+                          <div key={idx} className="flex items-center gap-1.5">
+                            <span className="w-5 shrink-0 text-right text-xs font-bold tabular-nums text-accent">
+                              {detectedPriceChangeNotes.length + idx + 1}.
+                            </span>
+                            <input
+                              type="text"
+                              value={noteVal}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setAdditionalNoteItems((prev) =>
+                                  prev.map((item, i) => (i === idx ? val : item)),
+                                );
+                              }}
+                              placeholder="Contoh: Internal (Budi) ambil 2 pcs"
+                              className="h-9 min-w-0 flex-1 rounded-lg border border-line/15 bg-surface/65 px-2.5 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                            />
+                            {(additionalNoteItems.length > 1 || noteVal.trim().length > 0) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (additionalNoteItems.length <= 1) {
+                                    setAdditionalNoteItems(['']);
+                                  } else {
+                                    setAdditionalNoteItems((prev) =>
+                                      prev.filter((_, i) => i !== idx),
+                                    );
+                                  }
+                                }}
+                                aria-label={`Hapus catatan baris ${idx + 1}`}
+                                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line/15 bg-surface/65 text-ink-muted transition-colors hover:border-rose-500/40 hover:text-rose-500"
+                              >
+                                <IoTrashOutline className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAdditionalNoteItems((prev) => [...prev, ''])
+                          }
+                          className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-dashed border-accent/45 bg-accent/[0.08] px-2.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent/15"
+                        >
+                          <IoAddOutline className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Tambah Catatan</span>
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Preview Summary Strip */}

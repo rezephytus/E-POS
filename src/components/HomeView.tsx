@@ -280,7 +280,7 @@ export function HomeHeader({
     <div className="mx-auto max-w-2xl px-4 pb-2.5 sm:px-6">
       {/* 3 Cards Ringkasan Harian */}
       <div className="mb-2.5 grid grid-cols-3 gap-2">
-        <div className="rounded-xl border border-line/15 bg-surface/85 px-3 py-2.5">
+        <div className="rounded-xl border border-line/15 bg-surface/65 px-3 py-2.5 backdrop-blur-[10px] backdrop-saturate-150">
           <span className="block truncate text-[11px] font-black text-accent">
             Terjual
           </span>
@@ -289,7 +289,7 @@ export function HomeHeader({
           </span>
         </div>
 
-        <div className="rounded-xl border border-line/15 bg-surface/85 px-3 py-2.5">
+        <div className="rounded-xl border border-line/15 bg-surface/65 px-3 py-2.5 backdrop-blur-[10px] backdrop-saturate-150">
           <span className="block truncate text-[11px] font-black text-accent">
             Transaksi
           </span>
@@ -298,7 +298,7 @@ export function HomeHeader({
           </span>
         </div>
 
-        <div className="rounded-xl border border-line/15 bg-surface/85 px-3 py-2.5">
+        <div className="rounded-xl border border-line/15 bg-surface/65 px-3 py-2.5 backdrop-blur-[10px] backdrop-saturate-150">
           <span className="block truncate text-[11px] font-black text-accent">
             Pendapatan
           </span>
@@ -321,7 +321,7 @@ export function HomeHeader({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Cari produk..."
             aria-label="Cari produk"
-            className="h-10 w-full rounded-xl border border-line/15 bg-surface/85 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+            className="h-10 w-full rounded-xl border border-line/15 bg-surface/65 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
           {searchQuery && (
             <button
@@ -339,10 +339,10 @@ export function HomeHeader({
           type="button"
           onClick={onToggleHistory}
           aria-pressed={showHistory}
-          className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             showHistory
               ? 'border-accent bg-accent/15 text-accent'
-              : 'border-line/15 bg-surface/85 text-ink-2 hover:border-line/25 hover:text-ink'
+              : 'border-line/15 bg-surface/65 text-ink-2 hover:border-line/25 hover:text-ink'
           }`}
         >
           <IoTimeOutline className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -355,10 +355,10 @@ export function HomeHeader({
           aria-label="Keranjang"
           title="Keranjang"
           aria-pressed={cartOpen}
-          className={`relative inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          className={`relative inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             cartOpen || cartCount > 0
               ? 'border-accent bg-accent/15 text-accent hover:bg-accent/20'
-              : 'border-line/15 bg-surface/85 text-ink-2 hover:border-line/25 hover:text-ink'
+              : 'border-line/15 bg-surface/65 text-ink-2 hover:border-line/25 hover:text-ink'
           }`}
         >
           <IoCartOutline className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -380,8 +380,8 @@ export function HomeHeader({
             onClick={() => setSortMenuOpen((prev) => !prev)}
             className={`flex h-9 w-full cursor-pointer items-center justify-between gap-2 border px-3 text-xs font-medium transition-colors focus:outline-none ${
               sortMenuOpen
-                ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                : 'rounded-xl border-line/15 bg-surface/85 text-ink-2 hover:border-line/25'
+                ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                : 'rounded-xl border-line/15 bg-surface/65 text-ink-2 backdrop-blur-[10px] backdrop-saturate-150 hover:border-line/25'
             }`}
           >
             <span className="flex min-w-0 items-center gap-1.5">
@@ -420,7 +420,7 @@ export function HomeHeader({
                       height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                       opacity: {duration: 0.16, ease: 'easeOut'},
                     }}
-                    className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
+                    className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
                   >
                     <div className="max-h-60 overflow-y-auto p-1.5">
                       {HOME_SORT_OPTIONS.map((opt) => {
@@ -467,10 +467,10 @@ export function HomeHeader({
           }}
           aria-pressed={reorderMode}
           aria-label={reorderMode ? 'Selesai atur urutan' : 'Custom Layout'}
-          className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             reorderMode
               ? 'border-accent bg-accent text-on-accent'
-              : 'border-line/15 bg-surface/85 text-ink-2 hover:border-line/25 hover:text-ink'
+              : 'border-line/15 bg-surface/65 text-ink-2 hover:border-line/25 hover:text-ink'
           }`}
         >
           {reorderMode ? (
@@ -501,10 +501,10 @@ export function HomeHeader({
           role="tab"
           aria-selected={selectedCategoryId === ''}
           onClick={() => onCategoryChange('')}
-          className={`inline-flex h-9 shrink-0 cursor-pointer items-center rounded-xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          className={`inline-flex h-9 shrink-0 cursor-pointer items-center rounded-xl border px-3 text-xs font-semibold whitespace-nowrap backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             selectedCategoryId === ''
               ? 'border-accent bg-accent/15 text-accent'
-              : 'border-line/15 bg-surface/85 text-ink-3 hover:border-line/25 hover:text-ink'
+              : 'border-line/15 bg-surface/65 text-ink-3 hover:border-line/25 hover:text-ink'
           }`}
         >
           Semua
@@ -518,10 +518,10 @@ export function HomeHeader({
               role="tab"
               aria-selected={isSelected}
               onClick={() => onCategoryChange(cat.id)}
-              className={`inline-flex h-9 shrink-0 cursor-pointer items-center rounded-xl border px-3 text-xs font-semibold capitalize whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`inline-flex h-9 shrink-0 cursor-pointer items-center rounded-xl border px-3 text-xs font-semibold capitalize whitespace-nowrap backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 isSelected
                   ? 'border-accent bg-accent/15 text-accent'
-                  : 'border-line/15 bg-surface/85 text-ink-3 hover:border-line/25 hover:text-ink'
+                  : 'border-line/15 bg-surface/65 text-ink-3 hover:border-line/25 hover:text-ink'
               }`}
             >
               {cat.name}
@@ -1087,7 +1087,11 @@ export default function HomeView({
                     return (
                       <li
                         key={order.id}
-                        className="overflow-hidden rounded-xl bg-accent/[0.07] transition-colors hover:bg-accent/[0.11]"
+                        className={`overflow-hidden rounded-xl border transition-colors ${
+                          isExpanded
+                            ? 'border-accent bg-accent/[0.11]'
+                            : 'border-transparent bg-accent/[0.07] hover:bg-accent/[0.11]'
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-1.5 px-3.5 py-2.5">
                           <button
@@ -1631,7 +1635,7 @@ export default function HomeView({
                               const openUp =
                                 spaceBelow < 168 && rect.top > 168;
                               setMenuPosition({
-                                top: openUp ? rect.top - 6 : rect.bottom + 6,
+                                top: openUp ? rect.top : rect.bottom,
                                 right: Math.max(
                                   12,
                                   window.innerWidth - rect.right,
@@ -1640,10 +1644,12 @@ export default function HomeView({
                               });
                               setOpenMenuProductId(product.id);
                             }}
-                            className={`absolute right-1.5 top-1.5 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                            className={`absolute right-1.5 top-1.5 z-10 flex h-7 w-7 cursor-pointer items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                               isMenuOpen
-                                ? 'bg-accent/20 text-accent'
-                                : 'text-ink-muted hover:bg-line/[0.08] hover:text-ink'
+                                ? menuPosition?.openUp
+                                  ? 'rounded-t-none rounded-b-lg border-x border-b border-accent bg-surface-elevated/65 text-accent backdrop-blur-[10px] backdrop-saturate-150'
+                                  : 'rounded-t-lg rounded-b-none border-x border-t border-accent bg-surface-elevated/65 text-accent backdrop-blur-[10px] backdrop-saturate-150'
+                                : 'rounded-lg text-ink-muted hover:bg-line/[0.08] hover:text-ink'
                             }`}
                           >
                             <IoEllipsisVertical
@@ -1674,7 +1680,7 @@ export default function HomeView({
             className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem+max(0px,calc(env(safe-area-inset-bottom)-14px)))] z-[55]"
           >
             <div className="mx-auto max-w-2xl px-4 sm:px-6">
-              <div className="pointer-events-auto overflow-hidden rounded-2xl border border-accent/40 bg-surface-elevated/65 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_12px_36px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.92)]">
+              <div className="pointer-events-auto overflow-hidden rounded-2xl border border-accent/40 bg-surface-elevated/55 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_12px_36px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.92)]">
                 {/* Dropdown Detail Produk */}
                 <AnimatePresence initial={false}>
                   {floatingCartExpanded && (
@@ -1693,7 +1699,7 @@ export default function HomeView({
                           onChange={(e) => onPayLaterNameChange(e.target.value)}
                           placeholder="Nama (Bayar Nanti)"
                           aria-label="Nama pelanggan untuk bayar nanti"
-                          className="h-9 min-w-0 flex-1 rounded-lg border border-line/15 bg-canvas px-2.5 text-xs text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
+                          className="h-9 min-w-0 flex-1 rounded-lg border border-line/15 bg-canvas/55 px-2.5 text-xs text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
                         />
                         <div className="flex shrink-0 items-center gap-1.5">
                           <button
@@ -1854,7 +1860,11 @@ export default function HomeView({
                     height: {duration: 0.2, ease: [0.22, 1, 0.36, 1]},
                     opacity: {duration: 0.14, ease: 'easeOut'},
                   }}
-                  className="overflow-hidden rounded-xl border border-line/15 bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_12px_32px_rgba(0,0,0,0.18)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.9)]"
+                  className={`overflow-hidden border border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_12px_32px_rgba(0,0,0,0.18)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.9)] ${
+                    menuPosition.openUp
+                      ? 'rounded-tl-xl rounded-tr-xl rounded-bl-xl rounded-br-none'
+                      : 'rounded-tl-xl rounded-tr-none rounded-b-xl'
+                  }`}
                 >
                   <div className="p-1.5">
                     <button
@@ -1911,14 +1921,14 @@ export default function HomeView({
                 setEditingProduct(null);
               }
             }}
-            className="fixed inset-0 z-[70] flex items-center justify-center overscroll-none bg-black/35 dark:bg-black/50 p-4 backdrop-blur-[14px]"
+            className="fixed inset-0 z-[70] flex items-center justify-center overscroll-none bg-black/30 dark:bg-black/45 p-4 backdrop-blur-[10px]"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 8}}
               animate={{opacity: 1, scale: 1, y: 0}}
               exit={{opacity: 0, scale: 0.96, y: 8}}
               transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
+              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
             >
               <div className="flex items-center justify-between gap-4 border-b border-line/10 pb-3.5">
                 <div className="min-w-0">
@@ -1959,7 +1969,7 @@ export default function HomeView({
                     value={prodPrice}
                     onChange={(e) => setProdPrice(e.target.value)}
                     placeholder="0"
-                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
                   />
                 </div>
 

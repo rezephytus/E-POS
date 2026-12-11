@@ -5,9 +5,11 @@ import {
   IoCameraOutline,
   IoChevronForward,
   IoColorPaletteOutline,
+  IoHelpCircleOutline,
   IoLogOutOutline,
   IoPeopleOutline,
   IoPersonOutline,
+  IoRefreshOutline,
   IoServerOutline,
   IoSettingsOutline,
   IoTrashOutline,
@@ -41,6 +43,7 @@ export type SettingsSectionId =
 interface SettingsViewProps {
   activeSection: SettingsSectionId | null;
   onSelectSection: (section: SettingsSectionId | null) => void;
+  topOffsetPx?: number;
   userProfile: UserProfile;
   onSaveUserProfile: (next: UserProfile) => void;
   pdfSettings: PdfExportSettings;
@@ -55,10 +58,126 @@ interface SettingsViewProps {
   lastBackupAt: string | null;
   onBackupCompleted: (isoTimestamp: string) => void;
   onRestoreBackup: (data: EposBackupData) => void;
+  staffRoleInfoOpen?: boolean;
+  onCloseStaffRoleInfo?: () => void;
   onRunHeavyTask?: (task: () => void | Promise<void>) => Promise<void>;
   onRequestConfirm: (dialog: ConfirmDialogState) => void;
   onLogout: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
+}
+
+const SECTION_HEADER_META: Record<
+  SettingsSectionId,
+  {title: string; subtitle: string}
+> = {
+  profile: {
+    title: 'Profile Setting',
+    subtitle: 'Ubah foto profil, username, nomor telepon, dan email Anda.',
+  },
+  'template-report': {
+    title: 'Template Report',
+    subtitle:
+      'Sesuaikan template file, aturan kategori, instansi, tanda tangan, dan tata letak PDF.',
+  },
+  themes: {
+    title: 'Themes',
+    subtitle:
+      'Pilih mode tampilan, ikuti sistem perangkat, dan atur warna aksen kustom.',
+  },
+  staff: {
+    title: 'Management Staff',
+    subtitle: 'Kelola akun Owner, Manager, Admin, dan Kasir.',
+  },
+  'backup-restore': {
+    title: 'Backup & Restore',
+    subtitle:
+      'Cadangkan seluruh data toko ke file JSON atau pulihkan data dari cadangan.',
+  },
+};
+
+export function SettingsBackHeader({
+  activeSection,
+  onBack,
+  onResetThemes,
+  onResetTemplateReport,
+  onOpenStaffRoleInfo,
+}: {
+  activeSection: SettingsSectionId;
+  onBack: () => void;
+  onResetThemes?: () => void;
+  onResetTemplateReport?: () => void;
+  onOpenStaffRoleInfo?: () => void;
+}) {
+  const meta = SECTION_HEADER_META[activeSection];
+
+  const renderSectionIcon = () => {
+    switch (activeSection) {
+      case 'profile':
+        return <IoSettingsOutline className="h-5 w-5" aria-hidden="true" />;
+      case 'template-report':
+        return <PaperGearIcon className="h-5 w-5" />;
+      case 'themes':
+        return <IoColorPaletteOutline className="h-5 w-5" aria-hidden="true" />;
+      case 'staff':
+        return <IoPeopleOutline className="h-5 w-5" aria-hidden="true" />;
+      case 'backup-restore':
+        return <IoServerOutline className="h-5 w-5" aria-hidden="true" />;
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-2 px-4 pb-3 sm:px-6">
+      <div className="flex h-9 items-center">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 hover:text-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <IoArrowBack className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Kembali</span>
+        </button>
+      </div>
+
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+            {renderSectionIcon()}
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-base font-bold text-ink">{meta.title}</h1>
+            <p className="mt-0.5 text-xs text-ink-muted">{meta.subtitle}</p>
+          </div>
+        </div>
+
+        {(activeSection === 'template-report' || activeSection === 'themes') && (
+          <button
+            type="button"
+            onClick={
+              activeSection === 'template-report'
+                ? onResetTemplateReport
+                : onResetThemes
+            }
+            className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-surface/65 px-3 text-xs font-semibold text-ink-3 backdrop-blur-[10px] transition-colors hover:border-line/30 hover:text-ink"
+          >
+            <IoRefreshOutline className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+        )}
+
+        {activeSection === 'staff' && onOpenStaffRoleInfo && (
+          <button
+            type="button"
+            onClick={onOpenStaffRoleInfo}
+            aria-label="Keterangan Hak Akses"
+            title="Keterangan Hak Akses"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line/15 bg-surface/65 text-accent backdrop-blur-[10px] transition-colors hover:border-accent/50 hover:bg-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <IoHelpCircleOutline className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 const PAPER_LABELS: ReadonlyArray<{id: PaperSize; label: string}> = [
@@ -106,6 +225,7 @@ function PaperGearIcon({className = 'h-6 w-6'}: {className?: string}) {
 export default function SettingsView({
   activeSection,
   onSelectSection,
+  topOffsetPx = 0,
   userProfile,
   onSaveUserProfile,
   pdfSettings,
@@ -120,6 +240,8 @@ export default function SettingsView({
   lastBackupAt,
   onBackupCompleted,
   onRestoreBackup,
+  staffRoleInfoOpen = false,
+  onCloseStaffRoleInfo,
   onRunHeavyTask,
   onRequestConfirm,
   onLogout,
@@ -129,6 +251,12 @@ export default function SettingsView({
   const [profileDraft, setProfileDraft] = useState<UserProfile>(userProfile);
   const [systemPrefersDark, setSystemPrefersDark] = useState(getSystemPrefersDark);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({top: 0, behavior: 'auto'});
+    }
+  }, [activeSection]);
 
   useEffect(() => {
     setDraft(pdfSettings);
@@ -227,6 +355,11 @@ export default function SettingsView({
     <section
       aria-label="Lainnya"
       className="mx-auto w-full max-w-2xl px-4 pt-3 pb-24 sm:px-6"
+      style={
+        activeSection !== null
+          ? {paddingTop: (topOffsetPx > 0 ? topOffsetPx : 108) + 8}
+          : undefined
+      }
     >
       <AnimatePresence mode="wait" initial={false}>
         {activeSection === null ? (
@@ -238,7 +371,7 @@ export default function SettingsView({
             className="space-y-5 pt-1"
           >
             {/* Profile Summary Card */}
-            <div className="flex items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/90 p-3.5">
+            <div className="flex items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 backdrop-blur-[10px] backdrop-saturate-150">
               {userProfile.avatarDataUrl ? (
                 <img
                   src={userProfile.avatarDataUrl}
@@ -284,7 +417,7 @@ export default function SettingsView({
               <button
                 type="button"
                 onClick={() => onSelectSection('template-report')}
-                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/90 p-3.5 text-left transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
                   <PaperGearIcon className="h-6 w-6" />
@@ -324,7 +457,7 @@ export default function SettingsView({
               <button
                 type="button"
                 onClick={() => onSelectSection('themes')}
-                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/90 p-3.5 text-left transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
                   <IoColorPaletteOutline className="h-6 w-6" aria-hidden="true" />
@@ -360,7 +493,7 @@ export default function SettingsView({
               <button
                 type="button"
                 onClick={() => onSelectSection('staff')}
-                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/90 p-3.5 text-left transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
                   <IoPeopleOutline className="h-6 w-6" aria-hidden="true" />
@@ -390,7 +523,7 @@ export default function SettingsView({
               <button
                 type="button"
                 onClick={() => onSelectSection('backup-restore')}
-                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/90 p-3.5 text-left transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
                   <IoServerOutline className="h-6 w-6" aria-hidden="true" />
@@ -437,34 +570,9 @@ export default function SettingsView({
             animate={{opacity: 1, x: 0, transition: {duration: 0.16, ease: [0.22, 1, 0.36, 1]}}}
             exit={{opacity: 0, x: 10, transition: {duration: 0.08, ease: 'easeIn'}}}
           >
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => onSelectSection(null)}
-                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 hover:text-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <IoArrowBack className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Kembali</span>
-              </button>
-            </div>
-
-            <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
-                <IoSettingsOutline className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <h1 className="text-base font-bold text-ink">
-                  Profile Setting
-                </h1>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Ubah foto profil, username, nomor telepon, dan email Anda.
-                </p>
-              </div>
-            </div>
-
             <form onSubmit={handleSaveProfile} className="space-y-4">
               {/* Edit Profile Picture */}
-              <div className="rounded-2xl border border-line/15 bg-surface/90 p-4">
+              <div className="rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
                 <span className="mb-3 block text-xs font-medium text-ink-3">
                   Foto Profil
                 </span>
@@ -518,7 +626,7 @@ export default function SettingsView({
               </div>
 
               {/* Edit Username, Nomor Telepon, Email */}
-              <div className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/90 p-4">
+              <div className="space-y-3.5 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
                 <div>
                   <label
                     htmlFor="profile-username"
@@ -538,7 +646,7 @@ export default function SettingsView({
                       }))
                     }
                     placeholder="Masukkan username"
-                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] focus:border-accent focus:outline-none"
                   />
                 </div>
 
@@ -560,7 +668,7 @@ export default function SettingsView({
                       }))
                     }
                     placeholder="Contoh: 0812-3456-7890"
-                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] focus:border-accent focus:outline-none"
                   />
                 </div>
 
@@ -582,7 +690,7 @@ export default function SettingsView({
                       }))
                     }
                     placeholder="contoh@email.com"
-                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] focus:border-accent focus:outline-none"
                   />
                 </div>
               </div>
@@ -605,7 +713,6 @@ export default function SettingsView({
             <SettingsThemesSection
               themeSettings={themeSettings}
               onSaveThemeSettings={onSaveThemeSettings}
-              onBack={() => onSelectSection(null)}
               onNotify={onNotify}
             />
           </motion.div>
@@ -621,8 +728,9 @@ export default function SettingsView({
               activeStaffId={activeStaffId}
               onSaveStaffList={onSaveStaffList}
               onSwitchActiveStaff={onSwitchActiveStaff}
+              roleInfoOpen={staffRoleInfoOpen}
+              onCloseRoleInfo={onCloseStaffRoleInfo}
               onRequestConfirm={onRequestConfirm}
-              onBack={() => onSelectSection(null)}
               onNotify={onNotify}
             />
           </motion.div>
@@ -640,7 +748,6 @@ export default function SettingsView({
               onRestoreBackup={onRestoreBackup}
               onRunHeavyTask={onRunHeavyTask}
               onRequestConfirm={onRequestConfirm}
-              onBack={() => onSelectSection(null)}
               onNotify={onNotify}
             />
           </motion.div>
@@ -660,7 +767,6 @@ export default function SettingsView({
               onSavePdfSettings={onSavePdfSettings}
               onRunHeavyTask={onRunHeavyTask}
               onRequestConfirm={onRequestConfirm}
-              onBack={() => onSelectSection(null)}
               onNotify={onNotify}
             />
           </motion.div>

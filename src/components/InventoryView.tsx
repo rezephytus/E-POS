@@ -199,7 +199,7 @@ export function InventoryHeader({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Cari produk..."
             aria-label="Cari produk"
-            className="h-10 w-full rounded-xl border border-line/15 bg-surface/85 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+            className="h-10 w-full rounded-xl border border-line/15 bg-surface/65 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
           {searchQuery && (
             <button
@@ -216,7 +216,7 @@ export function InventoryHeader({
         <button
           type="button"
           onClick={onOpenExport}
-          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-surface/85 px-2.5 text-xs font-semibold whitespace-nowrap text-ink-2 transition-colors hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-3"
+          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-surface/65 px-2.5 text-xs font-semibold whitespace-nowrap text-ink-2 backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-3"
         >
           <IoDownloadOutline
             className="h-4 w-4 shrink-0 text-accent"
@@ -229,10 +229,10 @@ export function InventoryHeader({
           type="button"
           onClick={onToggleAllHistory}
           aria-pressed={showAllHistory}
-          className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-3 ${
+          className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold whitespace-nowrap backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-3 ${
             showAllHistory
               ? 'border-accent bg-accent/15 text-accent'
-              : 'border-line/15 bg-surface/85 text-ink-2 hover:border-line/25 hover:text-ink'
+              : 'border-line/15 bg-surface/65 text-ink-2 hover:border-line/25 hover:text-ink'
           }`}
         >
           <IoTimeOutline className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -254,8 +254,8 @@ export function InventoryHeader({
             }}
             className={`flex h-9 w-full cursor-pointer items-center justify-between gap-2 border px-3 text-xs font-medium transition-colors focus:outline-none ${
               catMenuOpen
-                ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                : 'rounded-xl border-line/15 bg-surface/85 text-ink-2 hover:border-line/25'
+                ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                : 'rounded-xl border-line/15 bg-surface/65 text-ink-2 backdrop-blur-[10px] backdrop-saturate-150 hover:border-line/25'
             }`}
           >
             <span className="flex min-w-0 items-center gap-1.5">
@@ -294,7 +294,7 @@ export function InventoryHeader({
                       height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                       opacity: {duration: 0.16, ease: 'easeOut'},
                     }}
-                    className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
+                    className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
                   >
                     <div className="max-h-56 overflow-y-auto p-1.5">
                       <button
@@ -369,8 +369,8 @@ export function InventoryHeader({
             }}
             className={`flex h-9 w-full cursor-pointer items-center justify-between gap-2 border px-3 text-xs font-medium transition-colors focus:outline-none ${
               sortMenuOpen
-                ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                : 'rounded-xl border-line/15 bg-surface/85 text-ink-2 hover:border-line/25'
+                ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                : 'rounded-xl border-line/15 bg-surface/65 text-ink-2 backdrop-blur-[10px] backdrop-saturate-150 hover:border-line/25'
             }`}
           >
             <span className="flex min-w-0 items-center gap-1.5">
@@ -409,7 +409,7 @@ export function InventoryHeader({
                       height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                       opacity: {duration: 0.16, ease: 'easeOut'},
                     }}
-                    className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
+                    className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
                   >
                     <div className="max-h-60 overflow-y-auto p-1.5">
                       {SORT_OPTIONS.map((opt) => {
@@ -1305,14 +1305,14 @@ export default function InventoryView({
                 setStockModalOpen(false);
               }
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/35 p-4 backdrop-blur-[14px] dark:bg-black/50"
+            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/30 p-4 backdrop-blur-[10px] dark:bg-black/45"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 8}}
               animate={{opacity: 1, scale: 1, y: 0}}
               exit={{opacity: 0, scale: 0.96, y: 8}}
               transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="flex max-h-[88vh] w-full max-w-2xl flex-col rounded-2xl border border-line/15 bg-surface/82 p-4 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)] sm:p-5"
+              className="flex max-h-[88vh] w-full max-w-2xl flex-col rounded-2xl border border-line/15 bg-surface/68 p-4 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)] sm:p-5"
             >
               <div className="flex items-center justify-between gap-4 border-b border-line/10 pb-3.5">
                 <h2
@@ -1368,7 +1368,7 @@ export default function InventoryView({
                     <div
                       role="radiogroup"
                       aria-labelledby="stock-entry-type-label"
-                      className="grid h-10 grid-cols-2 gap-1.5 rounded-xl border border-line/15 bg-canvas p-1"
+                      className="grid h-10 grid-cols-2 gap-1.5 rounded-xl border border-line/15 bg-canvas/55 p-1"
                     >
                       <button
                         type="button"
@@ -1628,9 +1628,9 @@ export default function InventoryView({
                                 className={`h-10 w-full border pl-2.5 pr-8 text-xs capitalize text-ink placeholder:normal-case placeholder:text-ink-subtle transition-colors focus:outline-none sm:pl-3 sm:text-sm ${
                                   isDropdownOpen && dropdownRect
                                     ? dropdownRect.openUp
-                                      ? 'rounded-t-none rounded-b-xl border-x border-b border-accent border-t-line/10 bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150'
-                                      : 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150'
-                                    : 'rounded-xl border-line/15 bg-canvas hover:border-line/25'
+                                      ? 'rounded-t-none rounded-b-xl border-x border-b border-accent border-t-line/10 bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150'
+                                      : 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150'
+                                    : 'rounded-xl border-line/15 bg-canvas/55 hover:border-line/25'
                                 }`}
                               />
                               <button
@@ -1692,7 +1692,7 @@ export default function InventoryView({
                                             ease: 'easeOut',
                                           },
                                         }}
-                                        className={`overflow-hidden border-x border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)] ${
+                                        className={`overflow-hidden border-x border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)] ${
                                           dropdownRect.openUp
                                             ? 'rounded-t-xl rounded-b-none border-t'
                                             : 'rounded-t-none rounded-b-xl border-b'
@@ -1798,7 +1798,7 @@ export default function InventoryView({
                                 })
                               }
                               placeholder=""
-                              className="h-10 w-full rounded-xl border border-line/15 bg-canvas px-1.5 text-center text-xs font-semibold tabular-nums text-ink transition-colors [appearance:textfield] focus:border-accent focus:outline-none sm:px-2.5 sm:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                              className="h-10 w-full rounded-xl border border-line/15 bg-canvas/55 px-1.5 text-center text-xs font-semibold tabular-nums text-ink transition-colors [appearance:textfield] focus:border-accent focus:outline-none sm:px-2.5 sm:text-sm [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                             />
                           </div>
 
@@ -1830,7 +1830,7 @@ export default function InventoryView({
                                 ? 'Hapus baris'
                                 : 'Tambah baris'
                             }
-                            className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border bg-canvas transition-colors focus:outline-none focus-visible:ring-2 ${
+                            className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border bg-canvas/55 transition-colors focus:outline-none focus-visible:ring-2 ${
                               isRemoveRowAction
                                 ? 'border-rose-500/25 text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 focus-visible:ring-rose-400'
                                 : 'border-accent/35 text-accent hover:bg-accent/15 hover:text-accent-hover focus-visible:ring-accent'

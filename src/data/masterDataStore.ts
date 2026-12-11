@@ -224,6 +224,8 @@ export const DEFAULT_ROLE_SIGNATURES: Record<
   kasir: {signatureDataUrl: '', nameSource: 'account', signatoryName: '', showTitle: true},
 };
 
+export const SYSTEM_TEMPLATE_ID = '__system__';
+
 export const DEFAULT_PDF_SETTINGS: PdfExportSettings = {
   storeName: 'E·POS',
   storeAddress: '',
@@ -255,8 +257,8 @@ export const DEFAULT_PDF_SETTINGS: PdfExportSettings = {
   monthlyTemplate: null,
   weeklyTemplates: [],
   monthlyTemplates: [],
-  selectedWeeklyTemplateId: null,
-  selectedMonthlyTemplateId: null,
+  selectedWeeklyTemplateId: SYSTEM_TEMPLATE_ID,
+  selectedMonthlyTemplateId: SYSTEM_TEMPLATE_ID,
 };
 
 export interface UserProfile {
@@ -1498,6 +1500,14 @@ function normalizeTemplateList(
     ];
   }
 
+  if (selectedId === SYSTEM_TEMPLATE_ID || templates.length === 0) {
+    return {
+      templates,
+      selectedId: SYSTEM_TEMPLATE_ID,
+      active: null,
+    };
+  }
+
   const matched =
     selectedId && templates.some((t) => t.id === selectedId)
       ? templates.find((t) => t.id === selectedId) ?? null
@@ -1505,7 +1515,7 @@ function normalizeTemplateList(
 
   return {
     templates,
-    selectedId: matched?.id ?? null,
+    selectedId: matched?.id ?? SYSTEM_TEMPLATE_ID,
     active: matched,
   };
 }
@@ -1643,12 +1653,16 @@ export function resolveEffectiveReportConfig(
     periodMode === 'harian'
       ? null
       : periodMode === 'mingguan'
-        ? (settings.weeklyTemplates?.find(
-            (t) => t.id === settings.selectedWeeklyTemplateId,
-          ) ?? settings.weeklyTemplate)
-        : (settings.monthlyTemplates?.find(
-            (t) => t.id === settings.selectedMonthlyTemplateId,
-          ) ?? settings.monthlyTemplate);
+        ? settings.selectedWeeklyTemplateId === SYSTEM_TEMPLATE_ID
+          ? null
+          : (settings.weeklyTemplates?.find(
+              (t) => t.id === settings.selectedWeeklyTemplateId,
+            ) ?? settings.weeklyTemplate)
+        : settings.selectedMonthlyTemplateId === SYSTEM_TEMPLATE_ID
+          ? null
+          : (settings.monthlyTemplates?.find(
+              (t) => t.id === settings.selectedMonthlyTemplateId,
+            ) ?? settings.monthlyTemplate);
 
   let resolvedCategoryId: string | null = null;
   let customOverride: CategoryReportOverride | null = null;
@@ -1685,12 +1699,16 @@ export function resolveEffectiveReportConfig(
       ? null
       : customOverride?.useCustomTemplates
         ? periodMode === 'mingguan'
-          ? (customOverride.weeklyTemplates?.find(
-              (t) => t.id === customOverride.selectedWeeklyTemplateId,
-            ) ?? customOverride.weeklyTemplate ?? null)
-          : (customOverride.monthlyTemplates?.find(
-              (t) => t.id === customOverride.selectedMonthlyTemplateId,
-            ) ?? customOverride.monthlyTemplate ?? null)
+          ? customOverride.selectedWeeklyTemplateId === SYSTEM_TEMPLATE_ID
+            ? null
+            : (customOverride.weeklyTemplates?.find(
+                (t) => t.id === customOverride.selectedWeeklyTemplateId,
+              ) ?? customOverride.weeklyTemplate ?? null)
+          : customOverride.selectedMonthlyTemplateId === SYSTEM_TEMPLATE_ID
+            ? null
+            : (customOverride.monthlyTemplates?.find(
+                (t) => t.id === customOverride.selectedMonthlyTemplateId,
+              ) ?? customOverride.monthlyTemplate ?? null)
         : defaultTemplate;
 
   const paperSource = customOverride?.paperSizeSource ?? settings.paperSizeSource;

@@ -1,18 +1,14 @@
 import {useEffect, useState} from 'react';
 import {
   IoAdd,
-  IoArrowBack,
   IoCheckmark,
   IoClose,
-  IoColorPaletteOutline,
   IoContrastOutline,
-  IoRefreshOutline,
 } from 'react-icons/io5';
 import {
   ACCENT_THEME_OPTIONS,
   DEFAULT_CUSTOM_ACCENT_HEX,
   DEFAULT_CUSTOM_ACCENT_PRESETS,
-  DEFAULT_THEME_SETTINGS,
   SURFACE_THEME_OPTIONS,
   getSystemPrefersDark,
   resolveEffectiveAccentTokens,
@@ -30,7 +26,6 @@ import type {ToastTone} from './ToastContainer.tsx';
 interface SettingsThemesSectionProps {
   themeSettings: ThemeSettings;
   onSaveThemeSettings: (next: ThemeSettings) => void;
-  onBack: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
 }
 
@@ -52,7 +47,6 @@ const EXTRA_QUICK_SWATCHES = [
 export default function SettingsThemesSection({
   themeSettings,
   onSaveThemeSettings,
-  onBack,
   onNotify,
 }: SettingsThemesSectionProps) {
   const [systemPrefersDark, setSystemPrefersDark] = useState(getSystemPrefersDark);
@@ -134,51 +128,14 @@ export default function SettingsThemesSection({
     });
   };
 
-  const handleResetThemes = () => {
-    onSaveThemeSettings(DEFAULT_THEME_SETTINGS);
-    onNotify('Tema dikembalikan ke Gelap Pekat · Cyan E·POS', 'info');
-  };
-
   return (
     <div className="space-y-4">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 hover:text-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <IoArrowBack className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Kembali</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleResetThemes}
-          className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-surface/85 px-3 text-xs font-semibold text-ink-3 transition-colors hover:border-line/30 hover:text-ink"
-        >
-          <IoRefreshOutline className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Reset</span>
-        </button>
-      </div>
-
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
-          <IoColorPaletteOutline className="h-5 w-5" aria-hidden="true" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-base font-bold text-ink">Themes</h1>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            Pilih mode tampilan, ikuti sistem perangkat, dan atur warna aksen kustom.
-          </p>
-        </div>
-      </div>
-
       {/* Live Mini Preview */}
-      <div className="rounded-2xl border border-line/15 bg-surface/90 p-4">
+      <div className="rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
         <span className="mb-2.5 block text-xs font-medium text-ink-3">
           Pratinjau Tema Aktif
         </span>
-        <div className="rounded-xl border border-line/10 bg-canvas p-3">
+        <div className="rounded-xl border border-line/10 bg-canvas/55 p-3">
           <div className="flex items-center justify-between gap-3 border-b border-line/10 pb-2.5">
             <div className="flex items-center gap-2">
               <span className="inline-block h-3 w-3 rounded-full bg-accent" />
@@ -207,7 +164,7 @@ export default function SettingsThemesSection({
       </div>
 
       {/* Mode Tampilan (Surface Theme) */}
-      <div className="space-y-3 rounded-2xl border border-line/15 bg-surface/90 p-4">
+      <div className="space-y-3 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
         <div>
           <h2 className="text-sm font-bold text-ink">Mode Tampilan</h2>
           <p className="mt-0.5 text-xs text-ink-muted">
@@ -248,7 +205,7 @@ export default function SettingsThemesSection({
                 className={`flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   isSelected
                     ? 'border-accent bg-accent/[0.1]'
-                    : 'border-line/15 bg-canvas/60 hover:border-line/30'
+                    : 'border-line/15 bg-canvas/45 hover:border-line/30'
                 }`}
               >
                 {opt.id === 'system' ? (
@@ -323,7 +280,7 @@ export default function SettingsThemesSection({
       </div>
 
       {/* Warna Aksen & Custom Color Pickers */}
-      <div className="space-y-4 rounded-2xl border border-line/15 bg-surface/90 p-4">
+      <div className="space-y-4 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
         <div>
           <h2 className="text-sm font-bold text-ink">Warna Aksen</h2>
           <p className="mt-0.5 text-xs text-ink-muted">
@@ -355,7 +312,7 @@ export default function SettingsThemesSection({
                 className={`flex min-h-[48px] cursor-pointer items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   isSelected
                     ? 'border-accent bg-accent/[0.1]'
-                    : 'border-line/15 bg-canvas/60 hover:border-line/30'
+                    : 'border-line/15 bg-canvas/45 hover:border-line/30'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
@@ -386,7 +343,7 @@ export default function SettingsThemesSection({
           className={`space-y-3.5 rounded-xl border p-3.5 transition-colors ${
             themeSettings.accent === 'custom'
               ? 'border-accent/60 bg-accent/[0.06]'
-              : 'border-line/10 bg-canvas/60'
+              : 'border-line/10 bg-canvas/45'
           }`}
         >
           <div className="flex items-center justify-between gap-2">

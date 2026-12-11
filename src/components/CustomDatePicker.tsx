@@ -228,10 +228,10 @@ export default function CustomDatePicker({
         aria-expanded={open}
         aria-labelledby={labelId}
         onClick={() => setOpen((prev) => !prev)}
-        className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-surface px-3.5 text-sm transition-colors focus:outline-none ${
+        className={`relative flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3.5 text-sm transition-colors focus:outline-none ${
           open
-            ? 'border-accent text-ink'
-            : 'border-line/15 text-ink hover:border-line/25'
+            ? 'z-[51] rounded-t-xl rounded-b-none border-x border-t border-accent border-b-0 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+            : 'rounded-xl border-line/15 bg-surface/65 text-ink backdrop-blur-[10px] hover:border-line/25'
         }`}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -257,13 +257,15 @@ export default function CustomDatePicker({
             key="custom-calendar-popover"
             role="dialog"
             aria-label={ariaLabel}
-            initial={{opacity: 0, y: -6, scale: 0.98}}
-            animate={{opacity: 1, y: 0, scale: 1}}
-            exit={{opacity: 0, y: -6, scale: 0.98}}
+            initial={{opacity: 0, y: -4}}
+            animate={{opacity: 1, y: 0}}
+            exit={{opacity: 0, y: -4}}
             transition={{duration: 0.15, ease: [0.16, 1, 0.3, 1]}}
             className={`absolute ${
-              align === 'right' ? 'right-0' : 'left-0'
-            } top-[calc(100%+6px)] ${zIndexClass} w-[290px] sm:w-[320px] rounded-2xl border border-accent/30 bg-surface-elevated/72 p-3.5 backdrop-blur-[18px] backdrop-saturate-150 shadow-[0_16px_40px_rgba(0,0,0,0.28)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.9)]`}
+              align === 'right'
+                ? 'right-0 rounded-tl-xl rounded-tr-none rounded-b-xl'
+                : 'left-0 rounded-tl-none rounded-tr-xl rounded-b-xl'
+            } top-full ${zIndexClass} w-[max(100%,290px)] sm:w-[max(100%,320px)] border border-accent bg-surface-elevated/65 p-3.5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_16px_40px_rgba(0,0,0,0.28)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.9)]`}
           >
             {/* Header Bulan & Tahun */}
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -271,7 +273,7 @@ export default function CustomDatePicker({
                 type="button"
                 onClick={handlePrevMonth}
                 aria-label="Bulan sebelumnya"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line/10 bg-canvas/60 text-ink-3 transition-colors hover:border-accent/50 hover:bg-accent/10 hover:text-accent"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line/10 bg-canvas/45 text-ink-3 transition-colors hover:border-accent/50 hover:bg-accent/10 hover:text-accent"
               >
                 <IoChevronBack className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -284,7 +286,7 @@ export default function CustomDatePicker({
                 type="button"
                 onClick={handleNextMonth}
                 aria-label="Bulan berikutnya"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line/10 bg-canvas/60 text-ink-3 transition-colors hover:border-accent/50 hover:bg-accent/10 hover:text-accent"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line/10 bg-canvas/45 text-ink-3 transition-colors hover:border-accent/50 hover:bg-accent/10 hover:text-accent"
               >
                 <IoChevronForward className="h-4 w-4" aria-hidden="true" />
               </button>

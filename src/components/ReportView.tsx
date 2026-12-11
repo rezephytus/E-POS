@@ -6,10 +6,14 @@ import {
   IoArrowUp,
   IoBanOutline,
   IoBarChartOutline,
+  IoCheckmark,
   IoChevronBack,
   IoChevronDown,
   IoChevronForward,
+  IoChevronUp,
   IoDownloadOutline,
+  IoReorderThreeOutline,
+  IoSwapVerticalOutline,
   IoTimeOutline,
   IoTrashOutline,
 } from 'react-icons/io5';
@@ -23,6 +27,32 @@ import {
 
 export type ReportPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly';
 export type ReportDetailTab = 'transaksi' | 'produk';
+export type ReportProductSortMode =
+  | 'revenue-desc'
+  | 'revenue-asc'
+  | 'qty-desc'
+  | 'qty-asc'
+  | 'az'
+  | 'za'
+  | 'category'
+  | 'custom';
+
+const REPORT_PRODUCT_SORT_KEY = 'epos_report_product_sort_mode';
+const REPORT_PRODUCT_ORDER_KEY = 'epos_report_product_custom_order';
+
+const PRODUCT_SORT_OPTIONS: ReadonlyArray<{
+  id: ReportProductSortMode;
+  label: string;
+}> = [
+  {id: 'revenue-desc', label: 'Pendapatan Tertinggi'},
+  {id: 'revenue-asc', label: 'Pendapatan Terendah'},
+  {id: 'qty-desc', label: 'Terjual Terbanyak'},
+  {id: 'qty-asc', label: 'Terjual Paling Sedikit'},
+  {id: 'az', label: 'Nama Produk (A–Z)'},
+  {id: 'za', label: 'Nama Produk (Z–A)'},
+  {id: 'category', label: 'Sesuai Kategori'},
+  {id: 'custom', label: 'Urutan Kustom'},
+];
 
 export interface ReportBucket {
   key: string;
@@ -216,7 +246,7 @@ export function useReportData({
     let title = '';
 
     if (period === 'daily') {
-      const endDay = addDays(todayStart, offset * 7);
+      const endDay = addDays(todayStart, offset);
       const startDay = addDays(endDay, -6);
       for (let i = 0; i < 7; i++) {
         const dayStart = addDays(startDay, i);
@@ -351,9 +381,12 @@ export function useReportData({
     }
     const current = buckets.find((b) => b.isCurrent);
     if (current) return current;
+    if (period === 'daily') {
+      return buckets[buckets.length - 1] ?? null;
+    }
     const withSales = [...buckets].reverse().find((b) => b.revenue > 0);
     return withSales ?? buckets[buckets.length - 1] ?? null;
-  }, [buckets, selectedKey]);
+  }, [buckets, selectedKey, period]);
 
   const maxRevenue = useMemo(() => {
     let max = 0;
@@ -423,7 +456,7 @@ export function ReportExportButton({onOpenExport}: {onOpenExport: () => void}) {
     <button
       type="button"
       onClick={onOpenExport}
-      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-surface/80 px-3 text-xs font-semibold whitespace-nowrap text-ink-2 transition-colors hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-surface/65 px-3 text-xs font-semibold whitespace-nowrap text-ink-2 backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <IoDownloadOutline
         className="h-4 w-4 shrink-0 text-accent"
@@ -432,6 +465,332 @@ export function ReportExportButton({onOpenExport}: {onOpenExport: () => void}) {
       <span>Eksport</span>
     </button>
   );
+}
+
+export interface ReportCategoryProductGroup {
+  categoryId: string;
+  categoryName: string;
+  totalQty: number;
+  totalRevenue: number;
+  items: ReportProductBreakdownItem[];
+}
+
+export interface ReportProductOrderingState {
+  productSortMode: ReportProductSortMode;
+  activeSortLabel: string;
+  orderedProductBreakdown: ReportProductBreakdownItem[];
+  groupedCategoryBreakdown: ReportCategoryProductGroup[];
+  isReorderingProducts: boolean;
+  selectSortMode: (mode: ReportProductSortMode) => void;
+  toggleReorderMode: () => void;
+  closeReorderMode: () => void;
+  moveVisibleProduct: (productId: string, delta: -1 | 1) => void;
+  reorderByDrop: (sourceProductId: string, targetProductId: string) => void;
+}
+
+export function useReportProductOrdering(
+  reportData: ComputedReportData,
+): ReportProductOrderingState {
+  const {selectedProductBreakdown, productMap, categoryMap} = reportData;
+
+  const [productSortMode, setProductSortMode] = useState<ReportProductSortMode>(
+    () => {
+      try {
+        const raw = localStorage.getItem(REPORT_PRODUCT_SORT_KEY);
+        if (raw && PRODUCT_SORT_OPTIONS.some((opt) => opt.id === raw)) {
+          return raw as ReportProductSortMode;
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+      return 'revenue-desc';
+    },
+  );
+  const [customProductOrder, setCustomProductOrder] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(REPORT_PRODUCT_ORDER_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((item): item is string => typeof item === 'string');
+        }
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    return [];
+  });
+  const [isReorderingProducts, setIsReorderingProducts] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(REPORT_PRODUCT_SORT_KEY, productSortMode);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [productSortMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        REPORT_PRODUCT_ORDER_KEY,
+        JSON.stringify(customProductOrder),
+      );
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [customProductOrder]);
+
+  const orderedProductBreakdown = useMemo(() => {
+    const list = [...selectedProductBreakdown];
+    const customIndexMap = new Map<string, number>();
+    customProductOrder.forEach((id, idx) => {
+      if (!customIndexMap.has(id)) customIndexMap.set(id, idx);
+    });
+
+    const getName = (id: string) => productMap.get(id)?.name ?? 'Produk Terhapus';
+    const getCategory = (id: string) => {
+      const p = productMap.get(id);
+      return p ? (categoryMap.get(p.categoryId) ?? 'Tanpa Kategori') : 'Tanpa Kategori';
+    };
+
+    list.sort((a, b) => {
+      switch (productSortMode) {
+        case 'revenue-desc':
+          return b.revenue - a.revenue || b.qty - a.qty;
+        case 'revenue-asc':
+          return a.revenue - b.revenue || a.qty - b.qty;
+        case 'qty-desc':
+          return b.qty - a.qty || b.revenue - a.revenue;
+        case 'qty-asc':
+          return a.qty - b.qty || a.revenue - b.revenue;
+        case 'az':
+          return getName(a.productId).localeCompare(getName(b.productId), 'id', {
+            sensitivity: 'base',
+          });
+        case 'za':
+          return getName(b.productId).localeCompare(getName(a.productId), 'id', {
+            sensitivity: 'base',
+          });
+        case 'category': {
+          const catCmp = getCategory(a.productId).localeCompare(
+            getCategory(b.productId),
+            'id',
+            {sensitivity: 'base'},
+          );
+          if (catCmp !== 0) return catCmp;
+          return b.revenue - a.revenue || b.qty - a.qty;
+        }
+        case 'custom': {
+          const idxA = customIndexMap.get(a.productId);
+          const idxB = customIndexMap.get(b.productId);
+          if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
+          if (idxA !== undefined) return -1;
+          if (idxB !== undefined) return 1;
+          return b.revenue - a.revenue || b.qty - a.qty;
+        }
+      }
+    });
+
+    return list;
+  }, [
+    selectedProductBreakdown,
+    productSortMode,
+    customProductOrder,
+    productMap,
+    categoryMap,
+  ]);
+
+  const groupedCategoryBreakdown = useMemo(() => {
+    const groupsMap = new Map<string, ReportCategoryProductGroup>();
+    const categoryOrderMap = new Map<string, number>();
+    let catIdx = 0;
+    for (const catId of categoryMap.keys()) {
+      categoryOrderMap.set(catId, catIdx++);
+    }
+
+    for (const item of orderedProductBreakdown) {
+      const product = productMap.get(item.productId);
+      const rawCatId = product?.categoryId ?? '';
+      const hasKnownCategory = Boolean(rawCatId && categoryMap.has(rawCatId));
+      const catKey = hasKnownCategory ? rawCatId : '__uncategorized__';
+      const catName = hasKnownCategory
+        ? (categoryMap.get(rawCatId) ?? 'Tanpa Kategori')
+        : 'Tanpa Kategori';
+
+      const existing = groupsMap.get(catKey);
+      if (existing) {
+        existing.totalQty += item.qty;
+        existing.totalRevenue += item.revenue;
+        existing.items.push(item);
+      } else {
+        groupsMap.set(catKey, {
+          categoryId: catKey,
+          categoryName: catName,
+          totalQty: item.qty,
+          totalRevenue: item.revenue,
+          items: [item],
+        });
+      }
+    }
+
+    const groups = Array.from(groupsMap.values());
+    groups.sort((a, b) => {
+      switch (productSortMode) {
+        case 'revenue-desc':
+          return b.totalRevenue - a.totalRevenue || b.totalQty - a.totalQty;
+        case 'revenue-asc':
+          return a.totalRevenue - b.totalRevenue || a.totalQty - b.totalQty;
+        case 'qty-desc':
+          return b.totalQty - a.totalQty || b.totalRevenue - a.totalRevenue;
+        case 'qty-asc':
+          return a.totalQty - b.totalQty || a.totalRevenue - b.totalRevenue;
+        case 'az':
+          return a.categoryName.localeCompare(b.categoryName, 'id', {
+            sensitivity: 'base',
+          });
+        case 'za':
+          return b.categoryName.localeCompare(a.categoryName, 'id', {
+            sensitivity: 'base',
+          });
+        case 'category':
+        case 'custom': {
+          const orderA = categoryOrderMap.get(a.categoryId);
+          const orderB = categoryOrderMap.get(b.categoryId);
+          if (orderA !== undefined && orderB !== undefined) return orderA - orderB;
+          if (orderA !== undefined) return -1;
+          if (orderB !== undefined) return 1;
+          return a.categoryName.localeCompare(b.categoryName, 'id', {
+            sensitivity: 'base',
+          });
+        }
+      }
+    });
+
+    return groups;
+  }, [orderedProductBreakdown, productSortMode, productMap, categoryMap]);
+
+  const buildSeededOrderFromVisible = (): string[] => {
+    const visibleIds = groupedCategoryBreakdown.flatMap((g) =>
+      g.items.map((item) => item.productId),
+    );
+    const visibleSet = new Set(visibleIds);
+    const remaining = customProductOrder.filter((id) => !visibleSet.has(id));
+    return [...visibleIds, ...remaining];
+  };
+
+  const selectSortMode = (mode: ReportProductSortMode) => {
+    if (mode === 'custom' && customProductOrder.length === 0) {
+      setCustomProductOrder(buildSeededOrderFromVisible());
+    }
+    setProductSortMode(mode);
+    if (mode !== 'custom') {
+      setIsReorderingProducts(false);
+    }
+  };
+
+  const toggleReorderMode = () => {
+    if (!isReorderingProducts) {
+      if (productSortMode !== 'custom') {
+        setCustomProductOrder(buildSeededOrderFromVisible());
+        setProductSortMode('custom');
+      } else {
+        const existingSet = new Set(customProductOrder);
+        const missingIds = groupedCategoryBreakdown
+          .flatMap((g) => g.items.map((item) => item.productId))
+          .filter((id) => !existingSet.has(id));
+        if (missingIds.length > 0) {
+          setCustomProductOrder((prev) => [...prev, ...missingIds]);
+        }
+      }
+      setIsReorderingProducts(true);
+    } else {
+      setIsReorderingProducts(false);
+    }
+  };
+
+  const closeReorderMode = () => {
+    setIsReorderingProducts(false);
+  };
+
+  const moveVisibleProduct = (productId: string, delta: -1 | 1) => {
+    const targetGroup = groupedCategoryBreakdown.find((g) =>
+      g.items.some((item) => item.productId === productId),
+    );
+    if (!targetGroup) return;
+
+    const groupIds = targetGroup.items.map((item) => item.productId);
+    const fromIdx = groupIds.indexOf(productId);
+    const toIdx = fromIdx + delta;
+    if (fromIdx < 0 || toIdx < 0 || toIdx >= groupIds.length) return;
+
+    const nextGroupIds = [...groupIds];
+    const [moved] = nextGroupIds.splice(fromIdx, 1);
+    nextGroupIds.splice(toIdx, 0, moved);
+
+    const visibleIds = groupedCategoryBreakdown.flatMap((g) =>
+      g.categoryId === targetGroup.categoryId
+        ? nextGroupIds
+        : g.items.map((item) => item.productId),
+    );
+    const visibleSet = new Set(visibleIds);
+    const remaining = customProductOrder.filter((id) => !visibleSet.has(id));
+    setCustomProductOrder([...visibleIds, ...remaining]);
+    if (productSortMode !== 'custom') {
+      setProductSortMode('custom');
+    }
+  };
+
+  const reorderByDrop = (sourceProductId: string, targetProductId: string) => {
+    if (!sourceProductId || sourceProductId === targetProductId) return;
+    const sourceGroup = groupedCategoryBreakdown.find((g) =>
+      g.items.some((item) => item.productId === sourceProductId),
+    );
+    const targetGroup = groupedCategoryBreakdown.find((g) =>
+      g.items.some((item) => item.productId === targetProductId),
+    );
+    if (!sourceGroup || !targetGroup || sourceGroup.categoryId !== targetGroup.categoryId) {
+      return;
+    }
+
+    const groupIds = targetGroup.items.map((item) => item.productId);
+    const fromIdx = groupIds.indexOf(sourceProductId);
+    const toIdx = groupIds.indexOf(targetProductId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const nextGroupIds = [...groupIds];
+    const [moved] = nextGroupIds.splice(fromIdx, 1);
+    nextGroupIds.splice(toIdx, 0, moved);
+
+    const visibleIds = groupedCategoryBreakdown.flatMap((g) =>
+      g.categoryId === targetGroup.categoryId
+        ? nextGroupIds
+        : g.items.map((item) => item.productId),
+    );
+    const visibleSet = new Set(visibleIds);
+    const remaining = customProductOrder.filter((id) => !visibleSet.has(id));
+    setCustomProductOrder([...visibleIds, ...remaining]);
+    if (productSortMode !== 'custom') {
+      setProductSortMode('custom');
+    }
+  };
+
+  const activeSortLabel =
+    PRODUCT_SORT_OPTIONS.find((opt) => opt.id === productSortMode)?.label ??
+    'Pendapatan Tertinggi';
+
+  return {
+    productSortMode,
+    activeSortLabel,
+    orderedProductBreakdown,
+    groupedCategoryBreakdown,
+    isReorderingProducts,
+    selectSortMode,
+    toggleReorderMode,
+    closeReorderMode,
+    moveVisibleProduct,
+    reorderByDrop,
+  };
 }
 
 interface ReportHeaderProps {
@@ -444,6 +803,7 @@ interface ReportHeaderProps {
   detailTab: ReportDetailTab;
   onDetailTabChange: (tab: ReportDetailTab) => void;
   reportData: ComputedReportData;
+  productOrdering: ReportProductOrderingState;
 }
 
 export function ReportHeader({
@@ -455,8 +815,11 @@ export function ReportHeader({
   detailTab,
   onDetailTabChange,
   reportData,
+  productOrdering,
 }: ReportHeaderProps) {
   const chartScrollRef = useRef<HTMLDivElement>(null);
+  const sortDropdownRef = useRef<HTMLDivElement>(null);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const {
     buckets,
     rangeTitle,
@@ -467,6 +830,35 @@ export function ReportHeader({
   } = reportData;
 
   const lastScrolledScopeRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!sortMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        sortDropdownRef.current &&
+        !sortDropdownRef.current.contains(event.target as Node)
+      ) {
+        setSortMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSortMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [sortMenuOpen]);
+
+  useEffect(() => {
+    if (detailTab !== 'produk') {
+      setSortMenuOpen(false);
+    }
+  }, [detailTab]);
 
   useEffect(() => {
     if (period !== 'monthly' && period !== 'yearly') {
@@ -494,12 +886,12 @@ export function ReportHeader({
   return (
     <div className="mx-auto max-w-2xl px-4 sm:px-6">
       {/* Chart Card matching E-POS surface theme */}
-      <div className="rounded-2xl border border-line/15 bg-surface/90 p-3.5 sm:p-4">
+      <div className="rounded-2xl border border-line/15 bg-surface/65 p-3.5 backdrop-blur-[10px] backdrop-saturate-150 sm:p-4">
         {/* Period Tabs: Per Hari / Per Minggu / Per Bulan / Per Tahun */}
         <div
           role="tablist"
           aria-label="Rentang waktu laporan"
-          className="grid grid-cols-4 gap-1 rounded-xl border border-line/15 bg-canvas/85 p-1"
+          className="grid grid-cols-4 gap-1 rounded-xl border border-line/15 bg-canvas/55 p-1 backdrop-blur-[10px]"
         >
           {PERIOD_OPTIONS.map((opt) => {
             const isActive = period === opt.id;
@@ -557,7 +949,7 @@ export function ReportHeader({
               }}
               aria-label="Periode sebelumnya"
               title="Periode sebelumnya"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line/15 bg-canvas/75 text-ink-3 transition-colors hover:border-line/30 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line/15 bg-canvas/55 text-ink-3 backdrop-blur-[10px] transition-colors hover:border-line/30 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <IoChevronBack className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -570,7 +962,7 @@ export function ReportHeader({
               disabled={offset >= 0}
               aria-label="Periode berikutnya"
               title="Periode berikutnya"
-              className={`flex h-8 w-8 items-center justify-center rounded-lg border border-line/15 bg-canvas/75 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              className={`flex h-8 w-8 items-center justify-center rounded-lg border border-line/15 bg-canvas/55 backdrop-blur-[10px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 offset >= 0
                   ? 'cursor-not-allowed text-ink-subtle'
                   : 'cursor-pointer text-ink-3 hover:border-line/30 hover:text-ink'
@@ -734,7 +1126,14 @@ export function ReportHeader({
 
       {/* Fixed Rincian Penjualan Heading Bar + Per Transaksi / Per Produk Switch */}
       {activeBucket && (
-        <div className="flex items-center justify-between gap-2 pt-3 pb-2.5">
+        <div
+          className={`flex items-center justify-between gap-2 pt-3 ${
+            detailTab === 'produk' &&
+            productOrdering.orderedProductBreakdown.length > 0
+              ? 'pb-2'
+              : 'pb-2.5'
+          }`}
+        >
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-xs font-semibold text-ink-2">
               Rincian Penjualan · {activeBucket.fullLabel}
@@ -744,7 +1143,7 @@ export function ReportHeader({
           <div
             role="tablist"
             aria-label="Tampilan rincian"
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-line/15 bg-surface/90 p-0.5"
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-line/15 bg-surface/65 p-0.5 backdrop-blur-[10px]"
           >
             <button
               type="button"
@@ -775,6 +1174,136 @@ export function ReportHeader({
           </div>
         </div>
       )}
+
+      {/* Fixed Sort Dropdown & Atur Urutan Toolbar when Produk tab is active */}
+      {activeBucket &&
+        detailTab === 'produk' &&
+        productOrdering.orderedProductBreakdown.length > 0 && (
+          <div className="space-y-1.5 pb-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                ref={sortDropdownRef}
+                className="relative min-w-0 flex-1 sm:max-w-[230px]"
+              >
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={sortMenuOpen}
+                  onClick={() => setSortMenuOpen((prev) => !prev)}
+                  className={`flex h-9 w-full cursor-pointer items-center justify-between gap-2 border px-3 text-xs font-medium transition-colors focus:outline-none ${
+                    sortMenuOpen
+                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                      : 'rounded-xl border-line/15 bg-surface/65 text-ink-2 backdrop-blur-[10px] backdrop-saturate-150 hover:border-line/25 hover:text-ink'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <IoSwapVerticalOutline
+                      className="h-3.5 w-3.5 shrink-0 text-accent"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">
+                      {productOrdering.activeSortLabel}
+                    </span>
+                  </span>
+                  <IoChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                      sortMenuOpen ? 'rotate-180 text-accent' : 'text-ink-muted'
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <AnimatePresence>
+                  {sortMenuOpen && (
+                    <motion.div
+                      role="listbox"
+                      aria-label="Urutkan produk"
+                      initial={{opacity: 0, height: 0}}
+                      animate={{opacity: 1, height: 'auto'}}
+                      exit={{opacity: 0, height: 0}}
+                      transition={{
+                        height: {duration: 0.2, ease: [0.22, 1, 0.36, 1]},
+                        opacity: {duration: 0.14, ease: 'easeOut'},
+                      }}
+                      className="absolute left-0 top-full z-50 w-full overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
+                    >
+                      <div className="max-h-60 overflow-y-auto p-1">
+                        {PRODUCT_SORT_OPTIONS.map((opt) => {
+                          const isSelected =
+                            productOrdering.productSortMode === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                productOrdering.selectSortMode(opt.id);
+                                setSortMenuOpen(false);
+                              }}
+                              className={`flex min-h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-left text-xs transition-colors ${
+                                isSelected
+                                  ? 'bg-accent/15 font-semibold text-accent'
+                                  : 'text-ink-2 hover:bg-line/[0.06]'
+                              }`}
+                            >
+                              <span className="truncate">{opt.label}</span>
+                              {isSelected && (
+                                <IoCheckmark className="h-3.5 w-3.5 shrink-0 text-accent" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {productOrdering.groupedCategoryBreakdown.some(
+                (group) => group.items.length > 1,
+              ) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortMenuOpen(false);
+                    productOrdering.toggleReorderMode();
+                  }}
+                  aria-pressed={productOrdering.isReorderingProducts}
+                  className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold whitespace-nowrap backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    productOrdering.isReorderingProducts
+                      ? 'border-accent bg-accent text-on-accent'
+                      : 'border-line/15 bg-surface/65 text-ink-2 hover:border-accent/50 hover:text-accent'
+                  }`}
+                >
+                  {productOrdering.isReorderingProducts ? (
+                    <>
+                      <IoCheckmark
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>Selesai</span>
+                    </>
+                  ) : (
+                    <>
+                      <IoReorderThreeOutline
+                        className="h-4 w-4 shrink-0 text-accent"
+                        aria-hidden="true"
+                      />
+                      <span>Atur Urutan</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {productOrdering.isReorderingProducts && (
+              <p className="text-[11px] text-ink-muted">
+                Geser atau tekan panah atas/bawah untuk menyesuaikan urutan daftar produk.
+              </p>
+            )}
+          </div>
+        )}
     </div>
   );
 }
@@ -783,6 +1312,7 @@ interface ReportViewProps {
   reportData: ComputedReportData;
   detailTab: ReportDetailTab;
   topOffsetPx: number;
+  productOrdering: ReportProductOrderingState;
   onCancelTransactionGroup: (group: GroupedTransaction) => void;
   onReverseTransactionGroup: (group: GroupedTransaction) => void;
   onDeleteTransactionGroup: (group: GroupedTransaction) => void;
@@ -792,18 +1322,26 @@ export default function ReportView({
   reportData,
   detailTab,
   topOffsetPx,
+  productOrdering,
   onCancelTransactionGroup,
   onReverseTransactionGroup,
   onDeleteTransactionGroup,
 }: ReportViewProps) {
   const {
     activeBucket,
-    selectedProductBreakdown,
     selectedGroupedTransactions,
     productMap,
-    categoryMap,
   } = reportData;
+  const {
+    groupedCategoryBreakdown,
+    isReorderingProducts,
+    moveVisibleProduct,
+    reorderByDrop,
+  } = productOrdering;
   const [expandedGroupKeys, setExpandedGroupKeys] = useState<string[]>([]);
+  const [draggingProductId, setDraggingProductId] = useState<string | null>(
+    null,
+  );
 
   const toggleGroupExpand = (key: string) => {
     setExpandedGroupKeys((prev) =>
@@ -1002,7 +1540,7 @@ export default function ReportView({
             animate={{opacity: 1, x: 0, transition: {duration: 0.16, ease: [0.22, 1, 0.36, 1]}}}
             exit={{opacity: 0, x: 8, transition: {duration: 0.08, ease: 'easeIn'}}}
           >
-          {selectedProductBreakdown.length === 0 ? (
+          {groupedCategoryBreakdown.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl bg-accent/[0.07] px-6 py-10 text-center">
               <IoBarChartOutline
                 className="mb-2.5 h-8 w-8 text-accent/60"
@@ -1013,40 +1551,135 @@ export default function ReportView({
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-line/[0.06] rounded-2xl bg-accent/[0.07] px-3.5">
-              {selectedProductBreakdown.map((item) => {
-                const product = productMap.get(item.productId);
-                const categoryName = product
-                  ? (categoryMap.get(product.categoryId) ?? 'Tanpa Kategori')
-                  : 'Tanpa Kategori';
-
-                return (
-                  <li
-                    key={item.productId}
-                    className="flex items-center justify-between gap-3 py-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-ink">
-                        {product?.name ?? 'Produk Terhapus'}
-                      </p>
-                      <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
-                        <span className="truncate">{categoryName}</span>
-                        <span aria-hidden="true" className="text-ink-subtle">
-                          ·
-                        </span>
-                        <span className="shrink-0 tabular-nums text-ink-3">
-                          {item.qty} pcs
-                        </span>
-                      </div>
+            <div className="space-y-3">
+              {groupedCategoryBreakdown.map((group) => (
+                <div
+                  key={group.categoryId}
+                  className="rounded-2xl border border-line/20 bg-surface/65 p-2.5 backdrop-blur-[10px] backdrop-saturate-150"
+                >
+                  {/* Header Kategori Bold: Nama Kategori, Total Jumlah & Nominal */}
+                  <div className="flex items-baseline justify-between gap-3 px-1.5 pb-2 pt-0.5">
+                    <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                      <h3 className="truncate text-sm font-bold text-ink">
+                        {group.categoryName}
+                      </h3>
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-ink-2">
+                        {group.totalQty}
+                      </span>
                     </div>
-
                     <span className="shrink-0 text-sm font-bold tabular-nums text-accent">
-                      {formatRupiah(item.revenue)}
+                      {formatRupiah(group.totalRevenue)}
                     </span>
-                  </li>
-                );
-              })}
-            </ul>
+                  </div>
+
+                  {/* Daftar Produk Keluar per Kategori */}
+                  <ul className="divide-y divide-line/[0.06] rounded-xl bg-accent/[0.07] px-3">
+                    {group.items.map((item, idx) => {
+                      const product = productMap.get(item.productId);
+                      const isDragging = draggingProductId === item.productId;
+                      const canReorderInGroup =
+                        isReorderingProducts && group.items.length > 1;
+
+                      return (
+                        <li
+                          key={item.productId}
+                          draggable={canReorderInGroup}
+                          onDragStart={() => {
+                            if (canReorderInGroup) {
+                              setDraggingProductId(item.productId);
+                            }
+                          }}
+                          onDragOver={(e) => {
+                            if (canReorderInGroup) e.preventDefault();
+                          }}
+                          onDrop={() => {
+                            if (canReorderInGroup && draggingProductId) {
+                              reorderByDrop(draggingProductId, item.productId);
+                            }
+                            setDraggingProductId(null);
+                          }}
+                          onDragEnd={() => setDraggingProductId(null)}
+                          className={`flex items-center justify-between gap-3 py-2.5 transition-opacity ${
+                            isDragging ? 'opacity-50' : ''
+                          }`}
+                        >
+                          {canReorderInGroup && (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <span
+                                title="Seret untuk mengubah urutan dalam kategori"
+                                className="hidden cursor-grab items-center justify-center rounded-md p-1 text-ink-muted active:cursor-grabbing sm:flex"
+                              >
+                                <IoReorderThreeOutline
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                              </span>
+                              <span className="w-5 text-center text-xs font-bold tabular-nums text-accent">
+                                {idx + 1}.
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                            <p className="truncate text-sm font-medium text-ink">
+                              {product?.name ?? 'Produk Terhapus'}
+                            </p>
+                            <span className="shrink-0 text-xs font-medium tabular-nums text-ink-muted">
+                              {item.qty}
+                            </span>
+                          </div>
+
+                          {canReorderInGroup ? (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() =>
+                                  moveVisibleProduct(item.productId, -1)
+                                }
+                                aria-label={`Naikkan ${product?.name ?? 'produk'}`}
+                                className={`flex h-8 w-8 items-center justify-center rounded-lg border border-line/15 bg-canvas/55 transition-colors ${
+                                  idx === 0
+                                    ? 'cursor-not-allowed text-ink-subtle opacity-50'
+                                    : 'cursor-pointer text-ink-2 hover:border-accent hover:text-accent'
+                                }`}
+                              >
+                                <IoChevronUp
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === group.items.length - 1}
+                                onClick={() =>
+                                  moveVisibleProduct(item.productId, 1)
+                                }
+                                aria-label={`Turunkan ${product?.name ?? 'produk'}`}
+                                className={`flex h-8 w-8 items-center justify-center rounded-lg border border-line/15 bg-canvas/55 transition-colors ${
+                                  idx === group.items.length - 1
+                                    ? 'cursor-not-allowed text-ink-subtle opacity-50'
+                                    : 'cursor-pointer text-ink-2 hover:border-accent hover:text-accent'
+                                }`}
+                              >
+                                <IoChevronDown
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="shrink-0 text-sm font-bold tabular-nums text-ink-2">
+                              {formatRupiah(item.revenue)}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
           )}
           </motion.div>
         )}

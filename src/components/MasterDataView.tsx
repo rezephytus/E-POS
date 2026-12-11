@@ -228,7 +228,7 @@ export function MasterDataTabs({
               aria-label={
                 subTab === 'produk' ? 'Cari produk' : 'Cari kategori'
               }
-              className="h-10 w-full rounded-xl border border-line/15 bg-canvas/75 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+              className="h-10 w-full rounded-xl border border-line/15 bg-canvas/55 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             />
             {searchQuery && (
               <button
@@ -250,8 +250,8 @@ export function MasterDataTabs({
               onClick={() => setSortMenuOpen((prev) => !prev)}
               className={`flex h-10 w-full cursor-pointer items-center justify-between gap-2 border px-3 text-xs font-medium transition-colors focus:outline-none ${
                 sortMenuOpen
-                  ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                  : 'rounded-xl border-line/15 bg-canvas/75 text-ink-2 hover:border-line/25'
+                  ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                  : 'rounded-xl border-line/15 bg-canvas/55 text-ink-2 backdrop-blur-[10px] backdrop-saturate-150 hover:border-line/25'
               }`}
             >
               <span className="flex min-w-0 items-center gap-1.5">
@@ -290,7 +290,7 @@ export function MasterDataTabs({
                         height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                         opacity: {duration: 0.16, ease: 'easeOut'},
                       }}
-                      className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
+                      className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
                     >
                       <div className="max-h-60 overflow-y-auto p-1.5">
                         {sortOptions.map((opt) => {
@@ -1179,14 +1179,14 @@ export default function MasterDataView({
             animate={{opacity: 1}}
             exit={{opacity: 0}}
             transition={{duration: 0.16}}
-            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/35 p-4 backdrop-blur-[14px] dark:bg-black/50"
+            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/30 p-4 backdrop-blur-[10px] dark:bg-black/45"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 8}}
               animate={{opacity: 1, scale: 1, y: 0}}
               exit={{opacity: 0, scale: 0.96, y: 8}}
               transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
+              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
             >
               <div className="flex items-center justify-between gap-4 border-b border-line/10 pb-3.5">
                 <h2
@@ -1220,7 +1220,7 @@ export default function MasterDataView({
                     value={prodName}
                     onChange={(e) => setProdName(e.target.value)}
                     placeholder="Contoh: Kopi Susu Gula Aren"
-                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
                   />
                 </div>
 
@@ -1239,8 +1239,8 @@ export default function MasterDataView({
                     onClick={() => setCategoryDropdownOpen((prev) => !prev)}
                     className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3.5 text-sm transition-colors focus:outline-none ${
                       categoryDropdownOpen
-                        ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150'
-                        : 'rounded-xl border-line/15 bg-canvas hover:border-line/25 focus-visible:border-accent'
+                        ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150'
+                        : 'rounded-xl border-line/15 bg-canvas/55 hover:border-line/25 focus-visible:border-accent'
                     }`}
                   >
                     <span
@@ -1273,7 +1273,7 @@ export default function MasterDataView({
                           height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                           opacity: {duration: 0.16, ease: 'easeOut'},
                         }}
-                        className="absolute inset-x-0 top-full z-20 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
+                        className="absolute inset-x-0 top-full z-20 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
                       >
                         <div className="max-h-52 overflow-y-auto p-1.5">
                         <button
@@ -1349,7 +1349,7 @@ export default function MasterDataView({
                       value={prodPrice}
                       onChange={(e) => setProdPrice(e.target.value)}
                       placeholder="Opsional"
-                      className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm tabular-nums text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
+                      className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm tabular-nums text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
                     />
                   </div>
 
@@ -1369,7 +1369,7 @@ export default function MasterDataView({
                       value={prodStock}
                       onChange={(e) => setProdStock(e.target.value)}
                       placeholder="0"
-                      className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm tabular-nums text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-line/[0.04] disabled:text-ink-subtle"
+                      className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm tabular-nums text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-line/[0.04] disabled:text-ink-subtle"
                     />
                   </div>
                 </div>
@@ -1407,14 +1407,14 @@ export default function MasterDataView({
             animate={{opacity: 1}}
             exit={{opacity: 0}}
             transition={{duration: 0.16}}
-            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/35 p-4 backdrop-blur-[14px] dark:bg-black/50"
+            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/30 p-4 backdrop-blur-[10px] dark:bg-black/45"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 8}}
               animate={{opacity: 1, scale: 1, y: 0}}
               exit={{opacity: 0, scale: 0.96, y: 8}}
               transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
+              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
             >
               <div className="flex items-center justify-between gap-4 border-b border-line/10 pb-3.5">
                 <h2
@@ -1448,7 +1448,7 @@ export default function MasterDataView({
                     value={catName}
                     onChange={(e) => setCatName(e.target.value)}
                     placeholder="Contoh: Minuman Dingin"
-                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
                   />
                 </div>
 
@@ -1465,7 +1465,7 @@ export default function MasterDataView({
                     value={catDesc}
                     onChange={(e) => setCatDesc(e.target.value)}
                     placeholder="Opsional"
-                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 px-3.5 text-sm text-ink placeholder:text-ink-subtle transition-colors focus:border-accent focus:outline-none"
                   />
                 </div>
 

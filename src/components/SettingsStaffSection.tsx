@@ -8,13 +8,11 @@ import {
 } from 'react';
 import {
   IoAdd,
-  IoArrowBack,
   IoCameraOutline,
   IoCheckmark,
   IoClose,
   IoHelpCircleOutline,
   IoKeyOutline,
-  IoPeopleOutline,
   IoPersonOutline,
   IoShieldCheckmarkOutline,
   IoTrashOutline,
@@ -32,8 +30,9 @@ interface SettingsStaffSectionProps {
   activeStaffId: string;
   onSaveStaffList: (nextList: StaffMember[], nextActiveId?: string) => void;
   onSwitchActiveStaff?: (staffId: string) => void;
+  roleInfoOpen?: boolean;
+  onCloseRoleInfo?: () => void;
   onRequestConfirm: (dialog: ConfirmDialogState) => void;
-  onBack: () => void;
   onNotify: (message: string, tone?: ToastTone) => void;
 }
 
@@ -45,8 +44,9 @@ export default function SettingsStaffSection({
   staffList,
   activeStaffId,
   onSaveStaffList,
+  roleInfoOpen = false,
+  onCloseRoleInfo,
   onRequestConfirm,
-  onBack,
   onNotify,
 }: SettingsStaffSectionProps) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -58,8 +58,7 @@ export default function SettingsStaffSection({
   const [avatarDraft, setAvatarDraft] = useState('');
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
-  // Keterangan Hak Akses modal & Edit Akses modal
-  const [roleInfoOpen, setRoleInfoOpen] = useState(false);
+  // Edit Akses modal
   const [roleEditingMember, setRoleEditingMember] =
     useState<StaffMember | null>(null);
   const [roleEditDraft, setRoleEditDraft] = useState<StaffRole>('kasir');
@@ -218,41 +217,6 @@ export default function SettingsStaffSection({
 
   return (
     <div className="space-y-4">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 hover:text-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <IoArrowBack className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Kembali</span>
-        </button>
-      </div>
-
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
-            <IoPeopleOutline className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-base font-bold text-ink">Management Staff</h1>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              Kelola akun Owner, Manager, Admin, dan Kasir.
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setRoleInfoOpen(true)}
-          aria-label="Keterangan Hak Akses"
-          title="Keterangan Hak Akses"
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line/15 bg-surface/90 text-accent transition-colors hover:border-accent/50 hover:bg-accent/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <IoHelpCircleOutline className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </div>
-
       {/* Header List Akun Aktif */}
       <div className="flex items-center justify-between gap-2 pt-1">
         <span className="text-xs font-bold tracking-wide text-ink-2 uppercase">
@@ -283,10 +247,10 @@ export default function SettingsStaffSection({
           return (
             <div
               key={member.id}
-              className={`rounded-2xl border p-3.5 transition-colors ${
+              className={`rounded-2xl border p-3.5 backdrop-blur-[10px] backdrop-saturate-150 transition-colors ${
                 isCurrent
                   ? 'border-accent/55 bg-accent/[0.07]'
-                  : 'border-line/15 bg-surface/90'
+                  : 'border-line/15 bg-surface/65'
               } ${member.isActive ? 'opacity-100' : 'opacity-65'}`}
             >
               <div className="flex items-start justify-between gap-3">
@@ -407,7 +371,7 @@ export default function SettingsStaffSection({
                   <button
                     type="button"
                     onClick={() => openRoleModal(member)}
-                    className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-canvas/70 px-3 py-1 text-xs font-semibold text-ink-2 transition-colors hover:border-accent/45 hover:text-accent"
+                    className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-line/15 bg-canvas/50 px-3 py-1 text-xs font-semibold text-ink-2 transition-colors hover:border-accent/45 hover:text-accent"
                   >
                     <IoShieldCheckmarkOutline
                       className="h-3.5 w-3.5 text-accent"
@@ -437,14 +401,14 @@ export default function SettingsStaffSection({
             onClick={(e) => {
               if (e.target === e.currentTarget) setModalOpen(false);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/35 p-4 backdrop-blur-[14px] dark:bg-black/50"
+            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/30 p-4 backdrop-blur-[10px] dark:bg-black/45"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 8}}
               animate={{opacity: 1, scale: 1, y: 0}}
               exit={{opacity: 0, scale: 0.96, y: 8}}
               transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
+              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
             >
               <div className="flex items-center justify-between gap-4 border-b border-line/10 pb-3.5">
                 <h2
@@ -644,14 +608,14 @@ export default function SettingsStaffSection({
             onClick={(e) => {
               if (e.target === e.currentTarget) setRoleEditingMember(null);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/35 p-4 backdrop-blur-[14px] dark:bg-black/50"
+            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/30 p-4 backdrop-blur-[10px] dark:bg-black/45"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 8}}
               animate={{opacity: 1, scale: 1, y: 0}}
               exit={{opacity: 0, scale: 0.96, y: 8}}
               transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
+              className="max-h-[88vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
             >
               <div className="flex items-center justify-between gap-3 border-b border-line/10 pb-3">
                 <div className="min-w-0">
@@ -689,7 +653,7 @@ export default function SettingsStaffSection({
                       className={`flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                         selected
                           ? 'border-accent bg-accent/15'
-                          : 'border-line/15 bg-canvas/70 hover:border-line/30'
+                          : 'border-line/15 bg-canvas/50 hover:border-line/30'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
@@ -753,16 +717,16 @@ export default function SettingsStaffSection({
             exit={{opacity: 0}}
             transition={{duration: 0.16}}
             onClick={(e) => {
-              if (e.target === e.currentTarget) setRoleInfoOpen(false);
+              if (e.target === e.currentTarget) onCloseRoleInfo?.();
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/35 p-4 backdrop-blur-[14px] dark:bg-black/50"
+            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/30 p-4 backdrop-blur-[10px] dark:bg-black/45"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 8}}
               animate={{opacity: 1, scale: 1, y: 0}}
               exit={{opacity: 0, scale: 0.96, y: 8}}
               transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="w-full max-w-md rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
+              className="w-full max-w-md rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
             >
               <div className="flex items-center justify-between gap-3 border-b border-line/10 pb-3">
                 <div className="flex items-center gap-2">
@@ -779,7 +743,7 @@ export default function SettingsStaffSection({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setRoleInfoOpen(false)}
+                  onClick={() => onCloseRoleInfo?.()}
                   aria-label="Tutup keterangan akses"
                   className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-muted hover:bg-line/[0.06] hover:text-ink"
                 >
@@ -800,7 +764,7 @@ export default function SettingsStaffSection({
                   return (
                     <div
                       key={roleOpt.id}
-                      className="rounded-xl border border-line/10 bg-canvas/65 p-3"
+                      className="rounded-xl border border-line/10 bg-canvas/45 p-3"
                     >
                       <span
                         className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold leading-none ${badgeClass}`}
@@ -818,7 +782,7 @@ export default function SettingsStaffSection({
               <div className="mt-4 flex justify-end">
                 <button
                   type="button"
-                  onClick={() => setRoleInfoOpen(false)}
+                  onClick={() => onCloseRoleInfo?.()}
                   className="min-h-[40px] cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-bold text-on-accent hover:bg-accent-hover"
                 >
                   Mengerti

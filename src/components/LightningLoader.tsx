@@ -38,7 +38,7 @@ export default function LightningLoader({
           animate={{opacity: 1}}
           exit={{opacity: 0}}
           transition={LOADER_TRANSITION}
-          className={`fixed ${boundsClass} ${resolvedZIndex} flex items-center justify-center bg-canvas/75 backdrop-blur-[10px] backdrop-saturate-150`}
+          className={`fixed ${boundsClass} ${resolvedZIndex} flex items-center justify-center bg-canvas/55 backdrop-blur-[10px] backdrop-saturate-150`}
         >
           <motion.div
             initial={{opacity: 0, scale: 0.9}}
@@ -88,7 +88,7 @@ export default function LightningLoader({
                   repeat: Infinity,
                   ease: 'easeInOut',
                 }}
-                className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-accent/25 bg-surface/85 shadow-[0_0_28px_color-mix(in_oklab,var(--epos-accent)_28%,transparent)]"
+                className="relative flex h-16 w-16 items-center justify-center rounded-2xl border border-accent/25 bg-surface/68 backdrop-blur-[10px] shadow-[0_0_28px_color-mix(in_oklab,var(--epos-accent)_28%,transparent)]"
               >
                 <svg
                   viewBox="0 0 512 512"

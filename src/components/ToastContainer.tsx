@@ -180,7 +180,7 @@ export default function ToastContainer({
                   animate={{opacity: 1, y: 0, scale: 1}}
                   exit={{opacity: 0, y: -10, scale: 0.96}}
                   transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-                  className={`pointer-events-auto flex items-center justify-between gap-2 rounded-xl border ${toneStyle.border} bg-surface-elevated/92 px-3 py-2.5 backdrop-blur-[18px] backdrop-saturate-150 shadow-[0_12px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.85)]`}
+                  className={`pointer-events-auto flex items-center justify-between gap-2 rounded-xl border ${toneStyle.border} bg-surface-elevated/72 px-3 py-2.5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_12px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.85)]`}
                 >
                   {isClickable ? (
                     <button
@@ -251,14 +251,14 @@ export default function ToastContainer({
                 setActiveDetail(null);
               }
             }}
-            className="fixed inset-0 z-[105] flex items-center justify-center overscroll-none bg-black/35 p-4 backdrop-blur-[14px] dark:bg-black/50"
+            className="fixed inset-0 z-[105] flex items-center justify-center overscroll-none bg-black/30 p-4 backdrop-blur-[10px] dark:bg-black/45"
           >
             <motion.div
               initial={{opacity: 0, scale: 0.96, y: 8}}
               animate={{opacity: 1, scale: 1, y: 0}}
               exit={{opacity: 0, scale: 0.96, y: 8}}
               transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-              className="flex max-h-[82vh] w-full max-w-md flex-col rounded-2xl border border-line/15 bg-surface/92 p-4 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)] sm:p-5"
+              className="flex max-h-[82vh] w-full max-w-md flex-col rounded-2xl border border-line/15 bg-surface/72 p-4 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)] sm:p-5"
             >
               <div className="flex items-start justify-between gap-3 border-b border-line/10 pb-3.5">
                 <div className="flex min-w-0 items-center gap-2.5">

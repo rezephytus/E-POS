@@ -1010,14 +1010,14 @@ export default function ExportStockModal({
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
-          className="fixed inset-0 z-[75] flex items-center justify-center overscroll-none bg-black/35 dark:bg-black/50 p-4 backdrop-blur-[14px]"
+          className="fixed inset-0 z-[75] flex items-center justify-center overscroll-none bg-black/30 dark:bg-black/45 p-4 backdrop-blur-[10px]"
         >
           <motion.div
             initial={{opacity: 0, scale: 0.96, y: 8}}
             animate={{opacity: 1, scale: 1, y: 0}}
             exit={{opacity: 0, scale: 0.96, y: 8}}
             transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/82 p-5 backdrop-blur-[20px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line/15 bg-surface/68 p-5 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_24px_56px_rgba(0,0,0,0.28)] dark:shadow-[0_24px_56px_rgba(0,0,0,0.92)]"
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-4 border-b border-line/10 pb-3.5">
@@ -1072,11 +1072,11 @@ export default function ExportStockModal({
                   }
                   className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3.5 text-sm transition-colors focus:outline-none ${
                     openMenu === 'category'
-                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
                       : orderedCategories.length > 0 &&
                           selectedCategories.length === 0
-                        ? 'rounded-xl border-red-500/60 bg-canvas text-red-500 dark:text-red-400'
-                        : 'rounded-xl border-line/15 bg-canvas text-ink hover:border-line/25'
+                        ? 'rounded-xl border-red-500/60 bg-canvas/55 text-red-500 dark:text-red-400'
+                        : 'rounded-xl border-line/15 bg-canvas/55 text-ink hover:border-line/25'
                   }`}
                 >
                   <span className="truncate">
@@ -1107,7 +1107,7 @@ export default function ExportStockModal({
                         height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                         opacity: {duration: 0.16, ease: 'easeOut'},
                       }}
-                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
+                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
                     >
                       <div className="p-2">
                       {orderedCategories.length === 0 ? (
@@ -1124,7 +1124,7 @@ export default function ExportStockModal({
                               <button
                                 type="button"
                                 onClick={handleToggleAllCategories}
-                                className="cursor-pointer rounded-md border border-line/15 bg-canvas/70 px-2 py-1 text-[11px] font-semibold text-ink-2 transition-colors hover:border-accent/40 hover:text-accent"
+                                className="cursor-pointer rounded-md border border-line/15 bg-canvas/50 px-2 py-1 text-[11px] font-semibold text-ink-2 transition-colors hover:border-accent/40 hover:text-accent"
                               >
                                 {selectedCategories.length ===
                                 orderedCategories.length
@@ -1135,7 +1135,7 @@ export default function ExportStockModal({
                                 type="button"
                                 onClick={handleResetCategoryOrder}
                                 title="Urutkan abjad A-Z"
-                                className="cursor-pointer rounded-md border border-line/15 bg-canvas/70 px-2 py-1 text-[11px] font-semibold text-ink-2 transition-colors hover:border-accent/40 hover:text-accent"
+                                className="cursor-pointer rounded-md border border-line/15 bg-canvas/50 px-2 py-1 text-[11px] font-semibold text-ink-2 transition-colors hover:border-accent/40 hover:text-accent"
                               >
                                 Reset A-Z
                               </button>
@@ -1191,8 +1191,8 @@ export default function ExportStockModal({
                                     isDragOver
                                       ? 'border-accent bg-accent/15'
                                       : cat.selected
-                                        ? 'border-line/12 bg-surface/70 hover:border-line/25'
-                                        : 'border-line/10 bg-surface/35 opacity-65 hover:opacity-95'
+                                        ? 'border-line/12 bg-surface/55 hover:border-line/25'
+                                        : 'border-line/10 bg-surface/30 opacity-65 hover:opacity-95'
                                   } ${isDragging ? 'opacity-45' : ''}`}
                                 >
                                   <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -1236,7 +1236,7 @@ export default function ExportStockModal({
 
                                   <div className="flex shrink-0 items-center gap-1.5">
                                     {/* Penyesuaian Posisi */}
-                                    <div className="flex items-center gap-0.5 rounded-lg border border-line/10 bg-canvas/60 p-0.5">
+                                    <div className="flex items-center gap-0.5 rounded-lg border border-line/10 bg-canvas/50 p-0.5">
                                       <button
                                         type="button"
                                         disabled={idx === 0}
@@ -1327,8 +1327,8 @@ export default function ExportStockModal({
                   }
                   className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3.5 text-sm transition-colors focus:outline-none ${
                     openMenu === 'stock'
-                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                      : 'rounded-xl border-line/15 bg-canvas text-ink hover:border-line/25'
+                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                      : 'rounded-xl border-line/15 bg-canvas/55 text-ink hover:border-line/25'
                   }`}
                 >
                   <span className="truncate">{selectedStockLabel}</span>
@@ -1351,7 +1351,7 @@ export default function ExportStockModal({
                         height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                         opacity: {duration: 0.16, ease: 'easeOut'},
                       }}
-                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
+                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
                     >
                       <div className="max-h-52 overflow-y-auto p-1.5">
                         {STOCK_FILTER_OPTIONS.map((opt) => (
@@ -1392,8 +1392,8 @@ export default function ExportStockModal({
                   }
                   className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 border px-3.5 text-sm transition-colors focus:outline-none ${
                     openMenu === 'paper'
-                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/80 text-ink backdrop-blur-[10px] backdrop-saturate-150'
-                      : 'rounded-xl border-line/15 bg-canvas text-ink hover:border-line/25'
+                      ? 'rounded-t-xl rounded-b-none border-x border-t border-accent border-b-line/10 bg-surface-elevated/65 text-ink backdrop-blur-[10px] backdrop-saturate-150'
+                      : 'rounded-xl border-line/15 bg-canvas/55 text-ink hover:border-line/25'
                   }`}
                 >
                   <span className="truncate">{selectedPaperOption.label}</span>
@@ -1416,7 +1416,7 @@ export default function ExportStockModal({
                         height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
                         opacity: {duration: 0.16, ease: 'easeOut'},
                       }}
-                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/80 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
+                      className="absolute inset-x-0 top-full z-50 overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
                     >
                       <div className="max-h-52 overflow-y-auto p-1.5">
                         {PAPER_SIZE_OPTIONS.map((opt) => (
@@ -1465,7 +1465,7 @@ export default function ExportStockModal({
                         className={`flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold uppercase transition-colors ${
                           isSelected
                             ? 'border-accent bg-accent/15 text-accent'
-                            : 'border-line/15 bg-canvas text-ink-3 hover:border-line/25 hover:text-ink'
+                            : 'border-line/15 bg-canvas/55 text-ink-3 hover:border-line/25 hover:text-ink'
                         }`}
                       >
                         <IoDocumentTextOutline
