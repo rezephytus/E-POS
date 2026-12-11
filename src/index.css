@@ -1,0 +1,56 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-canvas: var(--epos-canvas);
+  --color-surface: var(--epos-surface);
+  --color-surface-elevated: var(--epos-surface-elevated);
+  --color-ink: var(--epos-ink);
+  --color-ink-2: var(--epos-ink-2);
+  --color-ink-3: var(--epos-ink-3);
+  --color-ink-muted: var(--epos-ink-muted);
+  --color-ink-subtle: var(--epos-ink-subtle);
+  --color-line: var(--epos-line);
+  --color-accent: var(--epos-accent);
+  --color-accent-hover: var(--epos-accent-hover);
+  --color-accent-soft: var(--epos-accent-soft);
+  --color-on-accent: var(--epos-on-accent);
+}
+
+:root {
+  --epos-canvas: #000000;
+  --epos-surface: #070a0d;
+  --epos-surface-elevated: #05080a;
+  --epos-ink: #ffffff;
+  --epos-ink-2: #e5e5e5;
+  --epos-ink-3: #d4d4d4;
+  --epos-ink-muted: #a3a3a3;
+  --epos-ink-subtle: #737373;
+  --epos-line: #ffffff;
+  --epos-accent: #07b1db;
+  --epos-accent-hover: #23c3eb;
+  --epos-accent-soft: #5ce0ff;
+  --color-on-accent: #000000;
+  --epos-on-accent: #000000;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--epos-canvas);
+    color: var(--epos-ink);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}

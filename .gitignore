@@ -1,6 +1,8 @@
-node_modules
-dist
+node_modules/
+build/
+dist/
+coverage/
 .DS_Store
-android/app/build
-android/.gradle
-android/local.properties
+*.log
+.env*
+!.env.example

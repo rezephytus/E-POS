@@ -1,0 +1,2257 @@
+import {useEffect, useState} from 'react';
+import {
+  deriveCustomAccentTokens,
+  normalizeHex,
+} from '../utils/themeColors.ts';
+
+export type TransactionType = 'masuk' | 'keluar' | 'batal';
+export type TransactionFilter = 'semua' | TransactionType;
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface ProductPriceChange {
+  id: string;
+  oldPrice: number;
+  newPrice: number;
+  changedAt: string;
+}
+
+export interface ProductItem {
+  id: string;
+  name: string;
+  categoryId: string;
+  price: number;
+  stock: number;
+  isActive?: boolean;
+  createdAt: string;
+  priceHistory?: ProductPriceChange[];
+}
+
+export interface ProductTransaction {
+  id: string;
+  productId: string;
+  type: TransactionType;
+  qty: number;
+  date: string;
+  note: string;
+  refCode: string;
+  originalRefCode?: string;
+  previousType?: 'masuk' | 'keluar';
+  originalNote?: string;
+}
+
+const INVOICE_FORMAT_REGEX = /^(In|Out|Can)-\d{6}\d{3,}$/;
+
+export function getInvoicePrefix(type: TransactionType): 'In' | 'Out' | 'Can' {
+  if (type === 'masuk') return 'In';
+  if (type === 'keluar') return 'Out';
+  return 'Can';
+}
+
+export function formatInvoiceDatePart(dateInput: Date | string): string {
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  const safe = Number.isNaN(d.getTime()) ? new Date() : d;
+  const yy = String(safe.getFullYear()).slice(-2);
+  const mm = String(safe.getMonth() + 1).padStart(2, '0');
+  const dd = String(safe.getDate()).padStart(2, '0');
+  return `${yy}${mm}${dd}`;
+}
+
+export function generateInvoiceCode(
+  type: TransactionType,
+  dateInput: Date | string,
+  existingTransactions: ReadonlyArray<{refCode?: string}>,
+): string {
+  const prefix = `${getInvoicePrefix(type)}-${formatInvoiceDatePart(dateInput)}`;
+  let maxSeq = 0;
+
+  for (const trx of existingTransactions) {
+    const code = trx.refCode;
+    if (!code || !code.startsWith(prefix)) continue;
+    const seqPart = code.slice(prefix.length);
+    if (/^\d+$/.test(seqPart)) {
+      const n = Number(seqPart);
+      if (n > maxSeq) maxSeq = n;
+    }
+  }
+
+  return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+}
+
+export interface PayLaterOrderItem {
+  productId: string;
+  productName: string;
+  price: number;
+  qty: number;
+}
+
+export interface PayLaterOrder {
+  id: string;
+  customerName: string;
+  items: PayLaterOrderItem[];
+  createdAt: string;
+  refCode: string;
+}
+
+export type PaperSize = 'a4' | 'a5' | 'f4' | 'letter' | 'thermal-80' | 'thermal-58';
+export type PdfOrientation = 'portrait' | 'landscape';
+export type PdfMarginSize = 'narrow' | 'normal' | 'wide';
+
+export type LayoutSourceMode = 'file' | 'manual';
+export type TemplateTableStyle = 'bordered' | 'striped' | 'minimal';
+export type CategoryInheritanceMode = 'default' | 'inherit' | 'custom';
+
+export type ReportColumnField =
+  | 'no'
+  | 'date'
+  | 'refCode'
+  | 'category'
+  | 'product'
+  | 'qty'
+  | 'unitPrice'
+  | 'total'
+  | 'note'
+  | 'txCount'
+  | 'status'
+  | 'empty';
+
+export interface TemplateTableColumn {
+  header: string;
+  field: ReportColumnField;
+  widthRatio?: number;
+  align?: 'left' | 'center' | 'right';
+  visible?: boolean;
+}
+
+export interface UploadedReportTemplate {
+  id: string;
+  fileName: string;
+  fileFormat: 'excel' | 'csv' | 'pdf' | 'image' | 'json';
+  uploadedAt: string;
+  detectedStoreName?: string;
+  detectedTitle?: string;
+  detectedSubtitle?: string;
+  detectedPaperSize?: PaperSize;
+  detectedOrientation?: PdfOrientation;
+  detectedMargin?: PdfMarginSize;
+  detectedTableStyle?: TemplateTableStyle;
+  detectedSampleValues?: string[];
+  detectedRowCount?: number;
+  columns: TemplateTableColumn[];
+  imageDataUrl?: string;
+}
+
+export interface RoleSignatureConfig {
+  signatureDataUrl: string;
+  signatureAspectRatio?: number;
+  nameSource?: 'account' | 'custom';
+  signatoryName?: string;
+  signatoryTitle?: string;
+  showTitle?: boolean;
+  cityOrLocation?: string;
+}
+
+export interface CategoryReportOverride {
+  mode: CategoryInheritanceMode;
+  inheritFromCategoryId?: string;
+  useCustomTemplates?: boolean;
+  weeklyTemplate?: UploadedReportTemplate | null;
+  monthlyTemplate?: UploadedReportTemplate | null;
+  weeklyTemplates?: UploadedReportTemplate[];
+  monthlyTemplates?: UploadedReportTemplate[];
+  selectedWeeklyTemplateId?: string | null;
+  selectedMonthlyTemplateId?: string | null;
+  headerTitle?: string;
+  headerSubtitle?: string;
+  titleSource?: LayoutSourceMode;
+  subtitleSource?: LayoutSourceMode;
+  defaultPaperSize?: PaperSize;
+  paperSizeSource?: LayoutSourceMode;
+  orientation?: PdfOrientation;
+  orientationSource?: LayoutSourceMode;
+  margin?: PdfMarginSize;
+  marginSource?: LayoutSourceMode;
+  tableStyle?: TemplateTableStyle;
+}
+
+export interface PdfExportSettings {
+  storeName: string;
+  storeAddress: string;
+  storeLogoDataUrl?: string;
+  storeLogoAspectRatio?: number;
+  headerTitle: string;
+  headerSubtitle: string;
+  footerNote: string;
+  defaultPaperSize: PaperSize;
+  orientation: PdfOrientation;
+  margin: PdfMarginSize;
+  tableStyle: TemplateTableStyle;
+  paperSizeSource: LayoutSourceMode;
+  orientationSource: LayoutSourceMode;
+  marginSource: LayoutSourceMode;
+  titleSource: LayoutSourceMode;
+  subtitleSource: LayoutSourceMode;
+  showSummary: boolean;
+  showTransactionList: boolean;
+  showProductBreakdown: boolean;
+  showSignature: boolean;
+  showFooter: boolean;
+  roleSignatures: Record<'owner' | 'manager' | 'admin' | 'kasir', RoleSignatureConfig>;
+  accountSignatures?: Record<string, RoleSignatureConfig>;
+  categoryConfigs: Record<string, CategoryReportOverride>;
+  customTemplateName: string;
+  customTemplateDataUrl: string;
+  weeklyTemplate: UploadedReportTemplate | null;
+  monthlyTemplate: UploadedReportTemplate | null;
+  weeklyTemplates: UploadedReportTemplate[];
+  monthlyTemplates: UploadedReportTemplate[];
+  selectedWeeklyTemplateId: string | null;
+  selectedMonthlyTemplateId: string | null;
+}
+
+export const DEFAULT_ROLE_SIGNATURES: Record<
+  'owner' | 'manager' | 'admin' | 'kasir',
+  RoleSignatureConfig
+> = {
+  owner: {signatureDataUrl: '', nameSource: 'account', signatoryName: '', showTitle: true},
+  manager: {signatureDataUrl: '', nameSource: 'account', signatoryName: '', showTitle: true},
+  admin: {signatureDataUrl: '', nameSource: 'account', signatoryName: '', showTitle: true},
+  kasir: {signatureDataUrl: '', nameSource: 'account', signatoryName: '', showTitle: true},
+};
+
+export const DEFAULT_PDF_SETTINGS: PdfExportSettings = {
+  storeName: 'E·POS',
+  storeAddress: '',
+  storeLogoDataUrl: '',
+  storeLogoAspectRatio: undefined,
+  headerTitle: 'Laporan Penjualan',
+  headerSubtitle: '',
+  footerNote: 'Dicetak dari E·POS',
+  defaultPaperSize: 'a4',
+  orientation: 'landscape',
+  margin: 'narrow',
+  tableStyle: 'striped',
+  paperSizeSource: 'file',
+  orientationSource: 'file',
+  marginSource: 'file',
+  titleSource: 'file',
+  subtitleSource: 'file',
+  showSummary: true,
+  showTransactionList: true,
+  showProductBreakdown: true,
+  showSignature: true,
+  showFooter: true,
+  roleSignatures: DEFAULT_ROLE_SIGNATURES,
+  accountSignatures: {},
+  categoryConfigs: {},
+  customTemplateName: '',
+  customTemplateDataUrl: '',
+  weeklyTemplate: null,
+  monthlyTemplate: null,
+  weeklyTemplates: [],
+  monthlyTemplates: [],
+  selectedWeeklyTemplateId: null,
+  selectedMonthlyTemplateId: null,
+};
+
+export interface UserProfile {
+  avatarDataUrl: string;
+  username: string;
+  phone: string;
+  email: string;
+}
+
+export const DEFAULT_USER_PROFILE: UserProfile = {
+  avatarDataUrl: '',
+  username: 'Kasir E·POS',
+  phone: '0812-3456-7890',
+  email: 'kasir@epos.id',
+};
+
+export type SurfaceThemeId = 'system' | 'amoled' | 'slate' | 'light';
+export type AccentThemeId =
+  | 'cyan'
+  | 'emerald'
+  | 'amber'
+  | 'indigo'
+  | 'rose'
+  | 'violet'
+  | 'custom';
+
+export interface ThemeSettings {
+  surface: SurfaceThemeId;
+  accent: AccentThemeId;
+  customAccentHex?: string;
+  customAccentPresets?: string[];
+}
+
+export const DEFAULT_CUSTOM_ACCENT_HEX = '#0ea5e9';
+export const DEFAULT_CUSTOM_ACCENT_PRESETS: string[] = [
+  '#0ea5e9',
+  '#14b8a6',
+  '#84cc16',
+  '#f97316',
+  '#ec4899',
+  '#a855f7',
+];
+
+export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
+  surface: 'amoled',
+  accent: 'cyan',
+  customAccentHex: DEFAULT_CUSTOM_ACCENT_HEX,
+  customAccentPresets: DEFAULT_CUSTOM_ACCENT_PRESETS,
+};
+
+export interface ConcreteSurfacePalette {
+  id: Exclude<SurfaceThemeId, 'system'>;
+  label: string;
+  description: string;
+  isDark: boolean;
+  canvas: string;
+  surface: string;
+  surfaceElevated: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  inkMuted: string;
+  inkSubtle: string;
+  line: string;
+}
+
+export const CONCRETE_SURFACE_PALETTES: ReadonlyArray<ConcreteSurfacePalette> = [
+  {
+    id: 'amoled',
+    label: 'Gelap Pekat',
+    description: 'Hitam murni kontras tinggi & hemat layar.',
+    isDark: true,
+    canvas: '#000000',
+    surface: '#06080b',
+    surfaceElevated: '#05080a',
+    ink: '#ffffff',
+    ink2: '#e5e5e5',
+    ink3: '#d4d4d4',
+    inkMuted: '#a3a3a3',
+    inkSubtle: '#737373',
+    line: '#ffffff',
+  },
+  {
+    id: 'slate',
+    label: 'Midnight Slate',
+    description: 'Biru gelap modern lembut di mata.',
+    isDark: true,
+    canvas: '#0b1220',
+    surface: '#111a2d',
+    surfaceElevated: '#0e1627',
+    ink: '#f8fafc',
+    ink2: '#e2e8f0',
+    ink3: '#cbd5e1',
+    inkMuted: '#94a3b8',
+    inkSubtle: '#64748b',
+    line: '#cbd5e1',
+  },
+  {
+    id: 'light',
+    label: 'Terang',
+    description: 'Tampilan cerah bersih untuk ruangan terang.',
+    isDark: false,
+    canvas: '#f3f6fa',
+    surface: '#ffffff',
+    surfaceElevated: '#ffffff',
+    ink: '#0f172a',
+    ink2: '#1e293b',
+    ink3: '#334155',
+    inkMuted: '#64748b',
+    inkSubtle: '#94a3b8',
+    line: '#0f172a',
+  },
+];
+
+export const SURFACE_THEME_OPTIONS: ReadonlyArray<{
+  id: SurfaceThemeId;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'system',
+    label: 'Ikuti Sistem',
+    description: 'Otomatis ikuti mode terang/gelap perangkat.',
+  },
+  ...CONCRETE_SURFACE_PALETTES.map(({id, label, description}) => ({
+    id,
+    label,
+    description,
+  })),
+];
+
+export function getSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) {
+    return true;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+export function resolveEffectiveSurfacePalette(
+  surfaceId: SurfaceThemeId,
+  systemPrefersDark: boolean = getSystemPrefersDark(),
+): ConcreteSurfacePalette {
+  const targetId: Exclude<SurfaceThemeId, 'system'> =
+    surfaceId === 'system'
+      ? systemPrefersDark
+        ? 'amoled'
+        : 'light'
+      : surfaceId;
+  return (
+    CONCRETE_SURFACE_PALETTES.find((s) => s.id === targetId) ??
+    CONCRETE_SURFACE_PALETTES[0]
+  );
+}
+
+export const ACCENT_THEME_OPTIONS: ReadonlyArray<{
+  id: Exclude<AccentThemeId, 'custom'>;
+  label: string;
+  hex: string;
+  hoverHex: string;
+  softDarkHex: string;
+  softLightHex: string;
+  onAccentHex: string;
+}> = [
+  {
+    id: 'cyan',
+    label: 'Cyan E·POS',
+    hex: '#07b1db',
+    hoverHex: '#23c3eb',
+    softDarkHex: '#5ce0ff',
+    softLightHex: '#0369a1',
+    onAccentHex: '#000000',
+  },
+  {
+    id: 'emerald',
+    label: 'Emerald',
+    hex: '#10b981',
+    hoverHex: '#34d399',
+    softDarkHex: '#6ee7b7',
+    softLightHex: '#047857',
+    onAccentHex: '#000000',
+  },
+  {
+    id: 'amber',
+    label: 'Amber Gold',
+    hex: '#f59e0b',
+    hoverHex: '#fbbf24',
+    softDarkHex: '#fcd34d',
+    softLightHex: '#b45309',
+    onAccentHex: '#000000',
+  },
+  {
+    id: 'indigo',
+    label: 'Indigo',
+    hex: '#6366f1',
+    hoverHex: '#818cf8',
+    softDarkHex: '#a5b4fc',
+    softLightHex: '#4338ca',
+    onAccentHex: '#ffffff',
+  },
+  {
+    id: 'rose',
+    label: 'Rose',
+    hex: '#f43f5e',
+    hoverHex: '#fb7185',
+    softDarkHex: '#fda4af',
+    softLightHex: '#be123c',
+    onAccentHex: '#ffffff',
+  },
+  {
+    id: 'violet',
+    label: 'Violet',
+    hex: '#8b5cf6',
+    hoverHex: '#a78bfa',
+    softDarkHex: '#c4b5fd',
+    softLightHex: '#6d28d9',
+    onAccentHex: '#ffffff',
+  },
+];
+
+export function resolveEffectiveAccentTokens(theme: ThemeSettings): {
+  id: AccentThemeId;
+  label: string;
+  hex: string;
+  hoverHex: string;
+  softDarkHex: string;
+  softLightHex: string;
+  onAccentHex: string;
+} {
+  if (theme.accent === 'custom') {
+    const derived = deriveCustomAccentTokens(
+      theme.customAccentHex ?? DEFAULT_CUSTOM_ACCENT_HEX,
+    );
+    return {
+      id: 'custom',
+      label: `Kustom (${derived.hex.toUpperCase()})`,
+      ...derived,
+    };
+  }
+  return (
+    ACCENT_THEME_OPTIONS.find((a) => a.id === theme.accent) ??
+    ACCENT_THEME_OPTIONS[0]
+  );
+}
+
+export function applyThemeToDocument(theme: ThemeSettings): void {
+  if (typeof document === 'undefined') return;
+  const surface = resolveEffectiveSurfacePalette(theme.surface);
+  const accent = resolveEffectiveAccentTokens(theme);
+
+  const root = document.documentElement;
+  root.classList.toggle('dark', surface.isDark);
+  root.dataset.surfaceTheme = theme.surface;
+  root.dataset.effectiveSurface = surface.id;
+  root.dataset.accentTheme = accent.id;
+  root.style.colorScheme = surface.isDark ? 'dark' : 'light';
+
+  root.style.setProperty('--epos-canvas', surface.canvas);
+  root.style.setProperty('--epos-surface', surface.surface);
+  root.style.setProperty('--epos-surface-elevated', surface.surfaceElevated);
+  root.style.setProperty('--epos-ink', surface.ink);
+  root.style.setProperty('--epos-ink-2', surface.ink2);
+  root.style.setProperty('--epos-ink-3', surface.ink3);
+  root.style.setProperty('--epos-ink-muted', surface.inkMuted);
+  root.style.setProperty('--epos-ink-subtle', surface.inkSubtle);
+  root.style.setProperty('--epos-line', surface.line);
+
+  root.style.setProperty('--epos-accent', accent.hex);
+  root.style.setProperty('--epos-accent-hover', accent.hoverHex);
+  root.style.setProperty(
+    '--epos-accent-soft',
+    surface.isDark ? accent.softDarkHex : accent.softLightHex,
+  );
+  root.style.setProperty('--epos-on-accent', accent.onAccentHex);
+}
+
+export type StaffRole = 'owner' | 'manager' | 'admin' | 'kasir';
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: StaffRole;
+  phone: string;
+  email: string;
+  pin: string;
+  avatarDataUrl: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export const STAFF_ROLE_OPTIONS: ReadonlyArray<{
+  id: StaffRole;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'owner',
+    label: 'Owner',
+    description: 'Pemilik usaha dengan akses penuh ke seluruh fitur, staff, & backup.',
+  },
+  {
+    id: 'manager',
+    label: 'Manager',
+    description: 'Kelola operasional, laporan keuangan, stok, & pengawasan kasir.',
+  },
+  {
+    id: 'admin',
+    label: 'Admin',
+    description: 'Kelola produk, stok masuk, laporan penjualan, & harga barang.',
+  },
+  {
+    id: 'kasir',
+    label: 'Kasir',
+    description: 'Fokus penjualan harian, keranjang kasir, & bayar nanti.',
+  },
+];
+
+export interface EposBackupData {
+  categories: CategoryItem[];
+  products: ProductItem[];
+  transactions: ProductTransaction[];
+  payLaterOrders: PayLaterOrder[];
+  homeProductOrder: string[];
+  pdfSettings: PdfExportSettings;
+  userProfile: UserProfile;
+  themeSettings: ThemeSettings;
+  staffList: StaffMember[];
+  activeStaffId: string;
+}
+
+export interface EposBackupFile {
+  app: 'E-POS';
+  version: number;
+  exportedAt: string;
+  data: EposBackupData;
+}
+
+export interface GroupedTransactionItem {
+  transaction: ProductTransaction;
+  productName: string;
+  categoryId: string;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface GroupedTransaction {
+  groupKey: string;
+  refCode: string;
+  type: TransactionType;
+  date: string;
+  note: string;
+  items: GroupedTransactionItem[];
+  totalQty: number;
+  totalAmount: number;
+}
+
+export function groupTransactionsByRef(
+  transactions: ProductTransaction[],
+  productMap: Map<string, ProductItem>,
+): GroupedTransaction[] {
+  const groups = new Map<string, GroupedTransaction>();
+
+  for (const trx of transactions) {
+    const key = `${trx.refCode || trx.id}__${trx.type}`;
+    const prod = productMap.get(trx.productId);
+    const unitPrice = prod?.price ?? 0;
+    const lineTotal = unitPrice * trx.qty;
+    const itemEntry: GroupedTransactionItem = {
+      transaction: trx,
+      productName: prod?.name ?? 'Produk Dihapus',
+      categoryId: prod?.categoryId ?? '',
+      unitPrice,
+      lineTotal,
+    };
+
+    const existing = groups.get(key);
+    if (existing) {
+      existing.items.push(itemEntry);
+      existing.totalQty += trx.qty;
+      existing.totalAmount += lineTotal;
+      if (new Date(trx.date).getTime() > new Date(existing.date).getTime()) {
+        existing.date = trx.date;
+      }
+    } else {
+      groups.set(key, {
+        groupKey: key,
+        refCode: trx.refCode || trx.id.slice(0, 8).toUpperCase(),
+        type: trx.type,
+        date: trx.date,
+        note: trx.note,
+        items: [itemEntry],
+        totalQty: trx.qty,
+        totalAmount: lineTotal,
+      });
+    }
+  }
+
+  return Array.from(groups.values()).sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+  );
+}
+
+export const CATEGORIES_STORAGE_KEY = 'epos_master_categories';
+export const PRODUCTS_STORAGE_KEY = 'epos_master_products';
+export const TRANSACTIONS_STORAGE_KEY = 'epos_product_transactions';
+export const PAY_LATER_STORAGE_KEY = 'epos_pay_later_orders';
+export const HOME_PRODUCT_ORDER_KEY = 'epos_home_product_order';
+export const PDF_SETTINGS_STORAGE_KEY = 'epos_pdf_export_settings';
+export const USER_PROFILE_STORAGE_KEY = 'epos_user_profile';
+export const THEME_SETTINGS_STORAGE_KEY = 'epos_theme_settings';
+export const STAFF_LIST_STORAGE_KEY = 'epos_staff_list';
+export const ACTIVE_STAFF_ID_STORAGE_KEY = 'epos_active_staff_id';
+export const LAST_BACKUP_AT_STORAGE_KEY = 'epos_last_backup_at';
+const DUMMY_ADMIN_SEEDED_STORAGE_KEY = 'epos_dummy_admin_seeded';
+export const SEED_FLAG_KEY = 'epos_master_seed_v2';
+export const TRANSACTIONS_SEED_FLAG_KEY = 'epos_transactions_seed_v2';
+
+export const CATEGORY_BADGE_PALETTE = [
+  'bg-accent/15 text-accent-soft',
+  'bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+  'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+  'bg-teal-500/15 text-teal-700 dark:text-teal-300',
+  'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300',
+];
+
+export const UNASSIGNED_BADGE_CLASS = 'bg-line/[0.08] text-ink-muted';
+
+export const DEFAULT_CATEGORIES: CategoryItem[] = [
+  {
+    id: 'cat-minuman',
+    name: 'Minuman',
+    description: '',
+    createdAt: '2026-12-07T00:00:00.000Z',
+  },
+  {
+    id: 'cat-ice-cream',
+    name: 'Ice Cream',
+    description: '',
+    createdAt: '2026-12-07T00:01:00.000Z',
+  },
+  {
+    id: 'cat-snack',
+    name: 'Snack',
+    description: '',
+    createdAt: '2026-12-07T00:02:00.000Z',
+  },
+  {
+    id: 'cat-perlengkapan-badminton',
+    name: 'Perlengkapan Badminton',
+    description: '',
+    createdAt: '2026-12-07T00:03:00.000Z',
+  },
+  {
+    id: 'cat-soyjoy',
+    name: 'Soyjoy',
+    description: '',
+    createdAt: '2026-12-07T00:04:00.000Z',
+  },
+  {
+    id: 'cat-produk-enseval',
+    name: 'Produk Enseval',
+    description: '',
+    createdAt: '2026-12-07T00:05:00.000Z',
+  },
+];
+
+export const DEFAULT_PRODUCTS: ProductItem[] = [
+  // Minuman (24)
+  {
+    id: 'prod-pocari-ion-500',
+    name: 'Pocari Ion water 500ml',
+    categoryId: 'cat-minuman',
+    price: 12500,
+    stock: 24,
+    isActive: true,
+    createdAt: '2026-12-07T00:00:00.000Z',
+  },
+  {
+    id: 'prod-pocari-sweat-500',
+    name: 'Pocari Sweat 500ml',
+    categoryId: 'cat-minuman',
+    price: 12500,
+    stock: 24,
+    isActive: true,
+    createdAt: '2026-12-07T00:01:00.000Z',
+  },
+  {
+    id: 'prod-pocari-sweat-900',
+    name: 'Pocari Sweat 900ml',
+    categoryId: 'cat-minuman',
+    price: 18000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:02:00.000Z',
+  },
+  {
+    id: 'prod-hydrococo-500',
+    name: 'Hydrococo 500ml',
+    categoryId: 'cat-minuman',
+    price: 18000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:03:00.000Z',
+  },
+  {
+    id: 'prod-hydrococo-vitad-250',
+    name: 'Hydrococo Vita-D 250ml',
+    categoryId: 'cat-minuman',
+    price: 15000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:04:00.000Z',
+  },
+  {
+    id: 'prod-uc1000-orange-500',
+    name: 'UC-1000 Orange Water 500ml',
+    categoryId: 'cat-minuman',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:05:00.000Z',
+  },
+  {
+    id: 'prod-uc1000-lemon-500',
+    name: 'UC-1000 Lemon Water 500ml',
+    categoryId: 'cat-minuman',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:06:00.000Z',
+  },
+  {
+    id: 'prod-nipis-madu-330',
+    name: 'Nipis Madu 330ml',
+    categoryId: 'cat-minuman',
+    price: 8000,
+    stock: 24,
+    isActive: true,
+    createdAt: '2026-12-07T00:07:00.000Z',
+  },
+  {
+    id: 'prod-teh-pucuk-450',
+    name: 'Teh Pucuk 450ml',
+    categoryId: 'cat-minuman',
+    price: 8000,
+    stock: 24,
+    isActive: true,
+    createdAt: '2026-12-07T00:08:00.000Z',
+  },
+  {
+    id: 'prod-prima-1500',
+    name: 'Prima 1,5 Liter',
+    categoryId: 'cat-minuman',
+    price: 10000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:09:00.000Z',
+  },
+  {
+    id: 'prod-prima-600',
+    name: 'Prima 600ml',
+    categoryId: 'cat-minuman',
+    price: 6000,
+    stock: 30,
+    isActive: true,
+    createdAt: '2026-12-07T00:10:00.000Z',
+  },
+  {
+    id: 'prod-yeos-cincau',
+    name: "Ye'os Cincau",
+    categoryId: 'cat-minuman',
+    price: 13000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:11:00.000Z',
+  },
+  {
+    id: 'prod-yeos-chrysanthemum',
+    name: "Ye'os Chrysanthemum",
+    categoryId: 'cat-minuman',
+    price: 13000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:12:00.000Z',
+  },
+  {
+    id: 'prod-yeos-sarang-burung',
+    name: "Ye'os Sarang Burung",
+    categoryId: 'cat-minuman',
+    price: 13000,
+    stock: 15,
+    isActive: true,
+    createdAt: '2026-12-07T00:13:00.000Z',
+  },
+  {
+    id: 'prod-yeos-sari-kacang-kedelai',
+    name: "Ye'os sari Kacang Kedelai",
+    categoryId: 'cat-minuman',
+    price: 13000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:14:00.000Z',
+  },
+  {
+    id: 'prod-yeos-leci',
+    name: "Ye'os leci",
+    categoryId: 'cat-minuman',
+    price: 13000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:15:00.000Z',
+  },
+  {
+    id: 'prod-honeymon-330',
+    name: 'Honeymon 330ml',
+    categoryId: 'cat-minuman',
+    price: 11000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:16:00.000Z',
+  },
+  {
+    id: 'prod-honeyjus-200',
+    name: 'Honeyjus 200ml',
+    categoryId: 'cat-minuman',
+    price: 10000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:17:00.000Z',
+  },
+  {
+    id: 'prod-teh-botol-sosro',
+    name: 'Teh Botol Sosro',
+    categoryId: 'cat-minuman',
+    price: 9000,
+    stock: 24,
+    isActive: true,
+    createdAt: '2026-12-07T00:18:00.000Z',
+  },
+  {
+    id: 'prod-natsbee-lemon-450',
+    name: 'Natsbee Honey Lemon 450ml',
+    categoryId: 'cat-minuman',
+    price: 12000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:19:00.000Z',
+  },
+  {
+    id: 'prod-nastbee-orange-350',
+    name: 'Nastbee Honey Orange 350ml',
+    categoryId: 'cat-minuman',
+    price: 10000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:20:00.000Z',
+  },
+  {
+    id: 'prod-chi-forest-lychee',
+    name: 'Chi Forest Lychee',
+    categoryId: 'cat-minuman',
+    price: 15000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:21:00.000Z',
+  },
+  {
+    id: 'prod-chi-forest-grape',
+    name: 'Chi forest Grape',
+    categoryId: 'cat-minuman',
+    price: 15000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:22:00.000Z',
+  },
+  {
+    id: 'prod-chi-forest-white-peach',
+    name: 'Chi forest White Peach',
+    categoryId: 'cat-minuman',
+    price: 15000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:23:00.000Z',
+  },
+
+  // Ice Cream (13)
+  {
+    id: 'prod-paddlepop-trico',
+    name: 'Paddlepop trico',
+    categoryId: 'cat-ice-cream',
+    price: 7000,
+    stock: 15,
+    isActive: true,
+    createdAt: '2026-12-07T00:24:00.000Z',
+  },
+  {
+    id: 'prod-paddlepop-chocomagma',
+    name: 'Paddlepop chocomagma',
+    categoryId: 'cat-ice-cream',
+    price: 7000,
+    stock: 15,
+    isActive: true,
+    createdAt: '2026-12-07T00:25:00.000Z',
+  },
+  {
+    id: 'prod-walls-twister',
+    name: "Wall's Twister",
+    categoryId: 'cat-ice-cream',
+    price: 9000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:26:00.000Z',
+  },
+  {
+    id: 'prod-walls-feast-chocolate',
+    name: "Wall's Feast Chocolate",
+    categoryId: 'cat-ice-cream',
+    price: 10000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:27:00.000Z',
+  },
+  {
+    id: 'prod-walls-feast-vanilla',
+    name: "Wall's Feast Vanilla",
+    categoryId: 'cat-ice-cream',
+    price: 10000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:28:00.000Z',
+  },
+  {
+    id: 'prod-populaire-chocolate',
+    name: 'Populaire Chocolate',
+    categoryId: 'cat-ice-cream',
+    price: 9000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:29:00.000Z',
+  },
+  {
+    id: 'prod-walls-happy-berry',
+    name: "Wall's happy berry",
+    categoryId: 'cat-ice-cream',
+    price: 6000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:30:00.000Z',
+  },
+  {
+    id: 'prod-paddlepop-jelly-strawberry',
+    name: 'Paddlepop Jelly Strawberry',
+    categoryId: 'cat-ice-cream',
+    price: 7000,
+    stock: 15,
+    isActive: true,
+    createdAt: '2026-12-07T00:31:00.000Z',
+  },
+  {
+    id: 'prod-cornetto-choco-brownie',
+    name: 'Cornetto choco Brownie',
+    categoryId: 'cat-ice-cream',
+    price: 13000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:32:00.000Z',
+  },
+  {
+    id: 'prod-paddlepop-fruity-tower',
+    name: 'Paddlepop Fruity Tower',
+    categoryId: 'cat-ice-cream',
+    price: 9000,
+    stock: 15,
+    isActive: true,
+    createdAt: '2026-12-07T00:33:00.000Z',
+  },
+  {
+    id: 'prod-populaire-strawberry',
+    name: 'Populaire Strawberry',
+    categoryId: 'cat-ice-cream',
+    price: 9000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:34:00.000Z',
+  },
+  {
+    id: 'prod-walls-solero-jelly-peach',
+    name: "Wall's Solero Jelly Peach",
+    categoryId: 'cat-ice-cream',
+    price: 9000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:35:00.000Z',
+  },
+  {
+    id: 'prod-walls-solero-jelly-grape',
+    name: "Wall's Solero Jelly Grape",
+    categoryId: 'cat-ice-cream',
+    price: 9000,
+    stock: 16,
+    isActive: true,
+    createdAt: '2026-12-07T00:36:00.000Z',
+  },
+
+  // Snack (5)
+  {
+    id: 'prod-fitbar-choco',
+    name: 'Fitbar Choco Delight',
+    categoryId: 'cat-snack',
+    price: 9000,
+    stock: 30,
+    isActive: true,
+    createdAt: '2026-12-07T00:37:00.000Z',
+  },
+  {
+    id: 'prod-fitbar-fruits',
+    name: 'Fitbar Fruits Delight',
+    categoryId: 'cat-snack',
+    price: 9000,
+    stock: 30,
+    isActive: true,
+    createdAt: '2026-12-07T00:38:00.000Z',
+  },
+  {
+    id: 'prod-fitbar-tiramisu',
+    name: 'Fitbar tiramisu delight',
+    categoryId: 'cat-snack',
+    price: 9000,
+    stock: 30,
+    isActive: true,
+    createdAt: '2026-12-07T00:39:00.000Z',
+  },
+  {
+    id: 'prod-pocky-cokelat',
+    name: 'Pocky Cokelat',
+    categoryId: 'cat-snack',
+    price: 10000,
+    stock: 25,
+    isActive: true,
+    createdAt: '2026-12-07T00:40:00.000Z',
+  },
+  {
+    id: 'prod-pocky-strawberry',
+    name: 'Pocky strawberry',
+    categoryId: 'cat-snack',
+    price: 10000,
+    stock: 25,
+    isActive: true,
+    createdAt: '2026-12-07T00:41:00.000Z',
+  },
+
+  // Perlengkapan Badminton (9)
+  {
+    id: 'prod-shuttlecock-sg-play',
+    name: 'Shuttlecock SG Play',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 110000,
+    stock: 12,
+    isActive: true,
+    createdAt: '2026-12-07T00:42:00.000Z',
+  },
+  {
+    id: 'prod-shuttlecock-sg-power',
+    name: 'Shuttlecock SG Power',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 135000,
+    stock: 10,
+    isActive: true,
+    createdAt: '2026-12-07T00:43:00.000Z',
+  },
+  {
+    id: 'prod-shuttlecock-sg-gold',
+    name: 'Shuttlecock SG Gold',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 150000,
+    stock: 8,
+    isActive: true,
+    createdAt: '2026-12-07T00:44:00.000Z',
+  },
+  {
+    id: 'prod-handgrip-sph-handuk',
+    name: 'Handgrip SPH Handuk',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 16000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:45:00.000Z',
+  },
+  {
+    id: 'prod-handgrip-smash-power-karet',
+    name: 'Handgrip Smash Power Karet',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 20000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:46:00.000Z',
+  },
+  {
+    id: 'prod-kaos-kaki-tru3d',
+    name: 'Kaos Kaki Tru3D',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 25000,
+    stock: 15,
+    isActive: true,
+    createdAt: '2026-12-07T00:47:00.000Z',
+  },
+  {
+    id: 'prod-handgrip-dracaena-karet',
+    name: 'Handgrip Dracaena Karet',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 15000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:48:00.000Z',
+  },
+  {
+    id: 'prod-handgrip-eco-karet',
+    name: 'Handgrip ECO Karet',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 11000,
+    stock: 24,
+    isActive: true,
+    createdAt: '2026-12-07T00:49:00.000Z',
+  },
+  {
+    id: 'prod-handgrip-agnesis-handuk',
+    name: 'Handgrip Agnesis Handuk',
+    categoryId: 'cat-perlengkapan-badminton',
+    price: 20000,
+    stock: 18,
+    isActive: true,
+    createdAt: '2026-12-07T00:50:00.000Z',
+  },
+
+  // Soyjoy (9)
+  {
+    id: 'prod-soyjoy-almond-chocolate',
+    name: 'Soyjoy Almond Chocolate',
+    categoryId: 'cat-soyjoy',
+    price: 13000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:51:00.000Z',
+  },
+  {
+    id: 'prod-soyjoy-strawberry',
+    name: 'Soyjoy strawberry',
+    categoryId: 'cat-soyjoy',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:52:00.000Z',
+  },
+  {
+    id: 'prod-soyjoy-raisin-almond',
+    name: 'Soyjoy raisin almond',
+    categoryId: 'cat-soyjoy',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:53:00.000Z',
+  },
+  {
+    id: 'prod-soyjoy-open-sesame',
+    name: 'Soyjoy open sesame',
+    categoryId: 'cat-soyjoy',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:54:00.000Z',
+  },
+  {
+    id: 'prod-soyjoy-kurma-nastar',
+    name: 'Soyjoy kurma nastar',
+    categoryId: 'cat-soyjoy',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:55:00.000Z',
+  },
+  {
+    id: 'prod-soyjoy-tropical-cranberries',
+    name: 'Soyjoy tropical Cranberries',
+    categoryId: 'cat-soyjoy',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:56:00.000Z',
+  },
+  {
+    id: 'prod-soyjoy-lekker-nuts',
+    name: 'Soyjoy lekker nuts',
+    categoryId: 'cat-soyjoy',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:57:00.000Z',
+  },
+  {
+    id: 'prod-soyjoy-mochachoco',
+    name: 'Soyjoy Mochachoco',
+    categoryId: 'cat-soyjoy',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:58:00.000Z',
+  },
+  {
+    id: 'prod-soyjoy-danish-cheese',
+    name: 'Soyjoy Danish Cheese',
+    categoryId: 'cat-soyjoy',
+    price: 12000,
+    stock: 20,
+    isActive: true,
+    createdAt: '2026-12-07T00:59:00.000Z',
+  },
+
+  // Produk Enseval (1)
+  {
+    id: 'prod-extrajoss-250',
+    name: 'ExtraJoss 250ml',
+    categoryId: 'cat-produk-enseval',
+    price: 13000,
+    stock: 24,
+    isActive: true,
+    createdAt: '2026-12-07T01:00:00.000Z',
+  },
+];
+
+const CAT_DESC_CLEARED_KEY = 'epos_cat_desc_cleared_v1';
+
+function loadInitialMasterData(): {
+  categories: CategoryItem[];
+  products: ProductItem[];
+} {
+  try {
+    const alreadySeeded = localStorage.getItem(SEED_FLAG_KEY) === '1';
+
+    if (!alreadySeeded) {
+      localStorage.setItem(SEED_FLAG_KEY, '1');
+      localStorage.setItem(CAT_DESC_CLEARED_KEY, '1');
+      localStorage.setItem(
+        CATEGORIES_STORAGE_KEY,
+        JSON.stringify(DEFAULT_CATEGORIES),
+      );
+      localStorage.setItem(
+        PRODUCTS_STORAGE_KEY,
+        JSON.stringify(DEFAULT_PRODUCTS),
+      );
+      return {categories: DEFAULT_CATEGORIES, products: DEFAULT_PRODUCTS};
+    }
+
+    const rawCats = localStorage.getItem(CATEGORIES_STORAGE_KEY);
+    const rawProds = localStorage.getItem(PRODUCTS_STORAGE_KEY);
+    const parsedCats: CategoryItem[] = rawCats ? JSON.parse(rawCats) : [];
+    const parsedProds: ProductItem[] = rawProds ? JSON.parse(rawProds) : [];
+
+    let categoriesList = Array.isArray(parsedCats) ? parsedCats : [];
+    if (localStorage.getItem(CAT_DESC_CLEARED_KEY) !== '1') {
+      categoriesList = categoriesList.map((cat) => ({...cat, description: ''}));
+      localStorage.setItem(
+        CATEGORIES_STORAGE_KEY,
+        JSON.stringify(categoriesList),
+      );
+      localStorage.setItem(CAT_DESC_CLEARED_KEY, '1');
+    }
+
+    return {
+      categories: categoriesList,
+      products: Array.isArray(parsedProds) ? parsedProds : [],
+    };
+  } catch {
+    return {categories: DEFAULT_CATEGORIES, products: DEFAULT_PRODUCTS};
+  }
+}
+
+function buildSeedTransactionsForProducts(
+  productList: ProductItem[],
+): ProductTransaction[] {
+  const baseTimestamp = Date.now();
+  const entries: ProductTransaction[] = [];
+
+  productList.forEach((product, idx) => {
+    const inQty = Math.max(product.stock + 6, 12);
+    const outQty = 2 + (idx % 4);
+    const cancelQty = 1 + (idx % 2);
+
+    const inDate = new Date(baseTimestamp - (idx * 3 + 24) * 3600000).toISOString();
+    const outDate = new Date(baseTimestamp - (idx % 6) * 3600000).toISOString();
+    const cancelDate = new Date(baseTimestamp - (idx * 2 + 8) * 3600000).toISOString();
+
+    const inCode = generateInvoiceCode('masuk', inDate, entries);
+    entries.push({
+      id: `trx-${product.id}-in-1`,
+      productId: product.id,
+      type: 'masuk',
+      qty: inQty,
+      date: inDate,
+      note: 'Restok gudang utama',
+      refCode: inCode,
+    });
+
+    const outCode = generateInvoiceCode('keluar', outDate, entries);
+    entries.push({
+      id: `trx-${product.id}-out-1`,
+      productId: product.id,
+      type: 'keluar',
+      qty: outQty,
+      date: outDate,
+      note: 'Penjualan kasir',
+      refCode: outCode,
+    });
+
+    const cancelCode = generateInvoiceCode('batal', cancelDate, entries);
+    entries.push({
+      id: `trx-${product.id}-cancel-1`,
+      productId: product.id,
+      type: 'batal',
+      qty: cancelQty,
+      date: cancelDate,
+      note: 'Pembatalan transaksi pelanggan',
+      refCode: cancelCode,
+      previousType: 'keluar',
+      originalRefCode: outCode,
+    });
+  });
+
+  return entries;
+}
+
+function normalizeLegacyRefCodes(
+  list: ProductTransaction[],
+): {items: ProductTransaction[]; changed: boolean} {
+  let changed = false;
+  const usedCodes: Array<{refCode: string}> = list
+    .filter((t) => INVOICE_FORMAT_REGEX.test(t.refCode || ''))
+    .map((t) => ({refCode: t.refCode}));
+  const groupCodeMap = new Map<string, string>();
+
+  const items = list.map((trx) => {
+    if (INVOICE_FORMAT_REGEX.test(trx.refCode || '')) {
+      return trx;
+    }
+    changed = true;
+    const key = `${trx.refCode || trx.id}__${trx.type}`;
+    let nextCode = groupCodeMap.get(key);
+    if (!nextCode) {
+      nextCode = generateInvoiceCode(trx.type, trx.date, usedCodes);
+      groupCodeMap.set(key, nextCode);
+      usedCodes.push({refCode: nextCode});
+    }
+    return {
+      ...trx,
+      refCode: nextCode,
+    };
+  });
+
+  return {items, changed};
+}
+
+function loadInitialTransactions(
+  productList: ProductItem[],
+): ProductTransaction[] {
+  try {
+    const alreadySeeded =
+      localStorage.getItem(TRANSACTIONS_SEED_FLAG_KEY) === '1';
+
+    if (!alreadySeeded) {
+      const seeded = buildSeedTransactionsForProducts(productList);
+      localStorage.setItem(TRANSACTIONS_SEED_FLAG_KEY, '1');
+      localStorage.setItem(TRANSACTIONS_STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+
+    const raw = localStorage.getItem(TRANSACTIONS_STORAGE_KEY);
+    const parsed: ProductTransaction[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    const {items, changed} = normalizeLegacyRefCodes(parsed);
+    if (changed) {
+      localStorage.setItem(TRANSACTIONS_STORAGE_KEY, JSON.stringify(items));
+    }
+    return items;
+  } catch {
+    return buildSeedTransactionsForProducts(productList);
+  }
+}
+
+function loadInitialPayLaterOrders(): PayLaterOrder[] {
+  try {
+    const raw = localStorage.getItem(PAY_LATER_STORAGE_KEY);
+    const parsed: PayLaterOrder[] = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadInitialHomeProductOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(HOME_PRODUCT_ORDER_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeTemplateList(
+  list: unknown,
+  legacySingle: UploadedReportTemplate | null | undefined,
+  selectedId: string | null | undefined,
+  prefix: 'weekly' | 'monthly',
+): {
+  templates: UploadedReportTemplate[];
+  selectedId: string | null;
+  active: UploadedReportTemplate | null;
+} {
+  let templates: UploadedReportTemplate[] = Array.isArray(list)
+    ? list
+        .filter((item): item is UploadedReportTemplate =>
+          Boolean(item && typeof item === 'object' && 'fileName' in item),
+        )
+        .map((item, idx) => ({
+          ...item,
+          id: item.id || `tpl-${prefix}-${idx + 1}`,
+        }))
+    : [];
+
+  if (templates.length === 0 && legacySingle && legacySingle.fileName) {
+    templates = [
+      {
+        ...legacySingle,
+        id: legacySingle.id || `tpl-${prefix}-1`,
+      },
+    ];
+  }
+
+  const matched =
+    selectedId && templates.some((t) => t.id === selectedId)
+      ? templates.find((t) => t.id === selectedId) ?? null
+      : templates[0] ?? null;
+
+  return {
+    templates,
+    selectedId: matched?.id ?? null,
+    active: matched,
+  };
+}
+
+export function normalizePdfExportSettings(
+  parsed: Partial<PdfExportSettings> | null | undefined,
+): PdfExportSettings {
+  if (!parsed || typeof parsed !== 'object') {
+    return DEFAULT_PDF_SETTINGS;
+  }
+  const weekly = normalizeTemplateList(
+    parsed.weeklyTemplates,
+    parsed.weeklyTemplate,
+    parsed.selectedWeeklyTemplateId,
+    'weekly',
+  );
+  const monthly = normalizeTemplateList(
+    parsed.monthlyTemplates,
+    parsed.monthlyTemplate,
+    parsed.selectedMonthlyTemplateId,
+    'monthly',
+  );
+
+  const rawRoleSigs =
+    parsed.roleSignatures && typeof parsed.roleSignatures === 'object'
+      ? parsed.roleSignatures
+      : ({} as Partial<PdfExportSettings['roleSignatures']>);
+
+  const normalizeRoleSig = (
+    base: RoleSignatureConfig,
+    incoming?: Partial<RoleSignatureConfig>,
+  ): RoleSignatureConfig => {
+    const merged = {...base, ...(incoming ?? {})};
+    return {
+      ...merged,
+      showTitle:
+        incoming?.showTitle !== undefined ? Boolean(incoming.showTitle) : true,
+      nameSource:
+        incoming?.nameSource === 'custom' || incoming?.nameSource === 'account'
+          ? incoming.nameSource
+          : incoming?.signatoryName?.trim()
+            ? 'custom'
+            : 'account',
+    };
+  };
+
+  const roleSignatures: PdfExportSettings['roleSignatures'] = {
+    owner: normalizeRoleSig(DEFAULT_ROLE_SIGNATURES.owner, rawRoleSigs.owner),
+    manager: normalizeRoleSig(DEFAULT_ROLE_SIGNATURES.manager, rawRoleSigs.manager),
+    admin: normalizeRoleSig(DEFAULT_ROLE_SIGNATURES.admin, rawRoleSigs.admin),
+    kasir: normalizeRoleSig(DEFAULT_ROLE_SIGNATURES.kasir, rawRoleSigs.kasir),
+  };
+
+  const rawAccountSigs =
+    parsed.accountSignatures && typeof parsed.accountSignatures === 'object'
+      ? parsed.accountSignatures
+      : {};
+  const accountSignatures: Record<string, RoleSignatureConfig> = {};
+  for (const [accId, sigCfg] of Object.entries(rawAccountSigs)) {
+    if (!sigCfg || typeof sigCfg !== 'object') continue;
+    accountSignatures[accId] = normalizeRoleSig(
+      DEFAULT_ROLE_SIGNATURES.owner,
+      sigCfg,
+    );
+  }
+
+  const rawCategoryConfigs =
+    parsed.categoryConfigs && typeof parsed.categoryConfigs === 'object'
+      ? parsed.categoryConfigs
+      : {};
+  const categoryConfigs: Record<string, CategoryReportOverride> = {};
+  for (const [catId, cfg] of Object.entries(rawCategoryConfigs)) {
+    if (!cfg || typeof cfg !== 'object') continue;
+    const catWeekly = normalizeTemplateList(
+      cfg.weeklyTemplates,
+      cfg.weeklyTemplate,
+      cfg.selectedWeeklyTemplateId,
+      'weekly',
+    );
+    const catMonthly = normalizeTemplateList(
+      cfg.monthlyTemplates,
+      cfg.monthlyTemplate,
+      cfg.selectedMonthlyTemplateId,
+      'monthly',
+    );
+    categoryConfigs[catId] = {
+      ...cfg,
+      mode:
+        cfg.mode === 'inherit' || cfg.mode === 'custom' ? cfg.mode : 'default',
+      weeklyTemplates: catWeekly.templates,
+      selectedWeeklyTemplateId: catWeekly.selectedId,
+      weeklyTemplate: catWeekly.active,
+      monthlyTemplates: catMonthly.templates,
+      selectedMonthlyTemplateId: catMonthly.selectedId,
+      monthlyTemplate: catMonthly.active,
+    };
+  }
+
+  return {
+    ...DEFAULT_PDF_SETTINGS,
+    ...parsed,
+    showSignature: true,
+    showFooter:
+      parsed.showFooter !== undefined ? Boolean(parsed.showFooter) : true,
+    roleSignatures,
+    accountSignatures,
+    categoryConfigs,
+    weeklyTemplates: weekly.templates,
+    selectedWeeklyTemplateId: weekly.selectedId,
+    weeklyTemplate: weekly.active,
+    monthlyTemplates: monthly.templates,
+    selectedMonthlyTemplateId: monthly.selectedId,
+    monthlyTemplate: monthly.active,
+  };
+}
+
+export interface EffectiveReportConfig {
+  template: UploadedReportTemplate | null;
+  paperSize: PaperSize;
+  orientation: PdfOrientation;
+  margin: PdfMarginSize;
+  title: string;
+  subtitle: string;
+  tableStyle: TemplateTableStyle;
+  appliedMode: CategoryInheritanceMode;
+  appliedCategoryId: string | null;
+}
+
+export function resolveEffectiveReportConfig(
+  settings: PdfExportSettings,
+  categoryId: string,
+  periodMode: 'harian' | 'mingguan' | 'bulanan',
+): EffectiveReportConfig {
+  const defaultTemplate =
+    periodMode === 'harian'
+      ? null
+      : periodMode === 'mingguan'
+        ? (settings.weeklyTemplates?.find(
+            (t) => t.id === settings.selectedWeeklyTemplateId,
+          ) ?? settings.weeklyTemplate)
+        : (settings.monthlyTemplates?.find(
+            (t) => t.id === settings.selectedMonthlyTemplateId,
+          ) ?? settings.monthlyTemplate);
+
+  let resolvedCategoryId: string | null = null;
+  let customOverride: CategoryReportOverride | null = null;
+  let appliedMode: CategoryInheritanceMode = 'default';
+
+  if (categoryId && settings.categoryConfigs?.[categoryId]) {
+    const visited = new Set<string>();
+    let cursorId: string | undefined = categoryId;
+    while (cursorId && !visited.has(cursorId)) {
+      visited.add(cursorId);
+      const cfg: CategoryReportOverride | undefined =
+        settings.categoryConfigs[cursorId];
+      if (!cfg || cfg.mode === 'default') {
+        break;
+      }
+      if (cfg.mode === 'custom') {
+        customOverride = cfg;
+        resolvedCategoryId = cursorId;
+        appliedMode = cursorId === categoryId ? 'custom' : 'inherit';
+        break;
+      }
+      if (cfg.mode === 'inherit') {
+        appliedMode = 'inherit';
+        resolvedCategoryId = cfg.inheritFromCategoryId ?? null;
+        cursorId = cfg.inheritFromCategoryId;
+        continue;
+      }
+      break;
+    }
+  }
+
+  const template =
+    periodMode === 'harian'
+      ? null
+      : customOverride?.useCustomTemplates
+        ? periodMode === 'mingguan'
+          ? (customOverride.weeklyTemplates?.find(
+              (t) => t.id === customOverride.selectedWeeklyTemplateId,
+            ) ?? customOverride.weeklyTemplate ?? null)
+          : (customOverride.monthlyTemplates?.find(
+              (t) => t.id === customOverride.selectedMonthlyTemplateId,
+            ) ?? customOverride.monthlyTemplate ?? null)
+        : defaultTemplate;
+
+  const paperSource = customOverride?.paperSizeSource ?? settings.paperSizeSource;
+  const manualPaper = customOverride?.defaultPaperSize ?? settings.defaultPaperSize;
+  const paperSize =
+    paperSource === 'file' && template?.detectedPaperSize
+      ? template.detectedPaperSize
+      : manualPaper;
+
+  const orientationSource =
+    customOverride?.orientationSource ?? settings.orientationSource;
+  const manualOrientation = customOverride?.orientation ?? settings.orientation;
+  const orientation =
+    orientationSource === 'file'
+      ? (template?.detectedOrientation ?? 'landscape')
+      : manualOrientation;
+
+  const marginSource = customOverride?.marginSource ?? settings.marginSource;
+  const manualMargin = customOverride?.margin ?? settings.margin;
+  const margin =
+    marginSource === 'file'
+      ? (template?.detectedMargin ?? 'narrow')
+      : manualMargin;
+
+  const titleSource = customOverride?.titleSource ?? settings.titleSource;
+  const manualTitle =
+    (customOverride?.headerTitle !== undefined
+      ? customOverride.headerTitle
+      : settings.headerTitle) || 'Laporan Penjualan';
+  const title =
+    titleSource === 'file' && template?.detectedTitle
+      ? template.detectedTitle
+      : manualTitle;
+
+  const subtitleSource = customOverride?.subtitleSource ?? settings.subtitleSource;
+  const manualSubtitle =
+    customOverride?.headerSubtitle !== undefined
+      ? customOverride.headerSubtitle
+      : settings.headerSubtitle;
+  const subtitle =
+    subtitleSource === 'file' && template?.detectedSubtitle
+      ? template.detectedSubtitle
+      : manualSubtitle;
+
+  const tableStyle =
+    customOverride?.tableStyle ??
+    template?.detectedTableStyle ??
+    settings.tableStyle;
+
+  return {
+    template,
+    paperSize,
+    orientation,
+    margin,
+    title,
+    subtitle,
+    tableStyle,
+    appliedMode,
+    appliedCategoryId: resolvedCategoryId,
+  };
+}
+
+function loadInitialPdfSettings(): PdfExportSettings {
+  try {
+    const raw = localStorage.getItem(PDF_SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_PDF_SETTINGS;
+    return normalizePdfExportSettings(JSON.parse(raw) as Partial<PdfExportSettings>);
+  } catch {
+    return DEFAULT_PDF_SETTINGS;
+  }
+}
+
+function loadInitialUserProfile(): UserProfile {
+  try {
+    const raw = localStorage.getItem(USER_PROFILE_STORAGE_KEY);
+    if (!raw) return DEFAULT_USER_PROFILE;
+    const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    return {
+      ...DEFAULT_USER_PROFILE,
+      ...parsed,
+    };
+  } catch {
+    return DEFAULT_USER_PROFILE;
+  }
+}
+
+function normalizeThemeSettings(
+  parsed: Partial<ThemeSettings> | null | undefined,
+): ThemeSettings {
+  if (!parsed || typeof parsed !== 'object') {
+    return DEFAULT_THEME_SETTINGS;
+  }
+  const validSurface = SURFACE_THEME_OPTIONS.some((s) => s.id === parsed.surface)
+    ? parsed.surface!
+    : DEFAULT_THEME_SETTINGS.surface;
+  const validAccent =
+    parsed.accent === 'custom' ||
+    ACCENT_THEME_OPTIONS.some((a) => a.id === parsed.accent)
+      ? parsed.accent!
+      : DEFAULT_THEME_SETTINGS.accent;
+  const customAccentHex =
+    normalizeHex(parsed.customAccentHex ?? '') ?? DEFAULT_CUSTOM_ACCENT_HEX;
+  const customAccentPresets = Array.isArray(parsed.customAccentPresets)
+    ? parsed.customAccentPresets
+        .map((hex) => normalizeHex(String(hex)))
+        .filter((hex): hex is string => Boolean(hex))
+        .slice(0, 8)
+    : DEFAULT_CUSTOM_ACCENT_PRESETS;
+
+  return {
+    surface: validSurface,
+    accent: validAccent,
+    customAccentHex,
+    customAccentPresets:
+      customAccentPresets.length > 0
+        ? customAccentPresets
+        : DEFAULT_CUSTOM_ACCENT_PRESETS,
+  };
+}
+
+function loadInitialThemeSettings(): ThemeSettings {
+  try {
+    const raw = localStorage.getItem(THEME_SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_THEME_SETTINGS;
+    return normalizeThemeSettings(JSON.parse(raw) as Partial<ThemeSettings>);
+  } catch {
+    return DEFAULT_THEME_SETTINGS;
+  }
+}
+
+function createOwnerFromProfile(profile: UserProfile): StaffMember {
+  return {
+    id: 'staff-owner-1',
+    name: profile.username?.trim() || DEFAULT_USER_PROFILE.username,
+    role: 'owner',
+    phone: profile.phone ?? '',
+    email: profile.email ?? '',
+    pin: '',
+    avatarDataUrl: profile.avatarDataUrl ?? '',
+    isActive: true,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function createDummyAdminStaff(): StaffMember {
+  return {
+    id: 'staff-admin-dummy',
+    name: 'Admin Toko',
+    role: 'admin',
+    phone: '0813-0000-1122',
+    email: 'admin@epos.id',
+    pin: '',
+    avatarDataUrl: '',
+    isActive: true,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function normalizeStaffList(
+  rawList: unknown,
+  fallbackProfile: UserProfile,
+): StaffMember[] {
+  const validRoles: ReadonlyArray<StaffRole> = [
+    'owner',
+    'manager',
+    'admin',
+    'kasir',
+  ];
+  const parsed: StaffMember[] = Array.isArray(rawList)
+    ? rawList
+        .filter((item): item is Partial<StaffMember> =>
+          Boolean(item && typeof item === 'object' && 'name' in item),
+        )
+        .map((item, idx) => {
+          const role: StaffRole = validRoles.includes(item.role as StaffRole)
+            ? (item.role as StaffRole)
+            : 'kasir';
+          return {
+            id:
+              typeof item.id === 'string' && item.id.trim()
+                ? item.id
+                : `staff-${idx + 1}`,
+            name:
+              typeof item.name === 'string' && item.name.trim()
+                ? item.name.trim()
+                : `Staff ${idx + 1}`,
+            role,
+            phone: typeof item.phone === 'string' ? item.phone : '',
+            email: typeof item.email === 'string' ? item.email : '',
+            pin: typeof item.pin === 'string' ? item.pin : '',
+            avatarDataUrl:
+              typeof item.avatarDataUrl === 'string' ? item.avatarDataUrl : '',
+            isActive: role === 'owner' ? true : item.isActive !== false,
+            createdAt:
+              typeof item.createdAt === 'string'
+                ? item.createdAt
+                : new Date().toISOString(),
+          };
+        })
+    : [];
+
+  if (parsed.length === 0) {
+    return [createOwnerFromProfile(fallbackProfile), createDummyAdminStaff()];
+  }
+
+  // Ensure at least one active owner exists
+  if (!parsed.some((m) => m.role === 'owner')) {
+    parsed[0] = {...parsed[0], role: 'owner', isActive: true};
+  }
+
+  return parsed;
+}
+
+function loadInitialStaffState(initialProfile: UserProfile): {
+  staffList: StaffMember[];
+  activeStaffId: string;
+} {
+  try {
+    const rawList = localStorage.getItem(STAFF_LIST_STORAGE_KEY);
+    const rawActiveId = localStorage.getItem(ACTIVE_STAFF_ID_STORAGE_KEY);
+    if (!rawList) {
+      const owner = createOwnerFromProfile(initialProfile);
+      const dummyAdmin = createDummyAdminStaff();
+      const initialList = [owner, dummyAdmin];
+      localStorage.setItem(STAFF_LIST_STORAGE_KEY, JSON.stringify(initialList));
+      localStorage.setItem(ACTIVE_STAFF_ID_STORAGE_KEY, owner.id);
+      localStorage.setItem(DUMMY_ADMIN_SEEDED_STORAGE_KEY, '1');
+      return {staffList: initialList, activeStaffId: owner.id};
+    }
+
+    const staffList = normalizeStaffList(JSON.parse(rawList), initialProfile);
+
+    // One-time seed of 1 dummy Admin account if only initial accounts exist without Admin
+    if (!localStorage.getItem(DUMMY_ADMIN_SEEDED_STORAGE_KEY)) {
+      if (!staffList.some((m) => m.role === 'admin')) {
+        staffList.push(createDummyAdminStaff());
+        localStorage.setItem(STAFF_LIST_STORAGE_KEY, JSON.stringify(staffList));
+      }
+      localStorage.setItem(DUMMY_ADMIN_SEEDED_STORAGE_KEY, '1');
+    }
+
+    const activeMember =
+      staffList.find((m) => m.id === rawActiveId && m.isActive) ??
+      staffList.find((m) => m.role === 'owner') ??
+      staffList[0];
+    return {staffList, activeStaffId: activeMember.id};
+  } catch {
+    const owner = createOwnerFromProfile(initialProfile);
+    const dummyAdmin = createDummyAdminStaff();
+    return {staffList: [owner, dummyAdmin], activeStaffId: owner.id};
+  }
+}
+
+function loadInitialLastBackupAt(): string | null {
+  try {
+    const val = localStorage.getItem(LAST_BACKUP_AT_STORAGE_KEY);
+    return val || null;
+  } catch {
+    return null;
+  }
+}
+
+export function createEposBackupFile(data: EposBackupData): EposBackupFile {
+  return {
+    app: 'E-POS',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data,
+  };
+}
+
+export function parseEposBackupFile(rawText: string): {
+  exportedAt: string;
+  data: EposBackupData;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('File JSON tidak valid atau rusak.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Format file backup tidak dikenali.');
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const payload =
+    record.data && typeof record.data === 'object'
+      ? (record.data as Record<string, unknown>)
+      : record;
+
+  if (!Array.isArray(payload.categories) || !Array.isArray(payload.products)) {
+    throw new Error(
+      'File backup tidak memiliki data kategori atau produk E·POS yang valid.',
+    );
+  }
+
+  const categories = payload.categories.filter(
+    (c): c is CategoryItem =>
+      Boolean(c && typeof c === 'object' && 'id' in c && 'name' in c),
+  );
+  const products = payload.products.filter(
+    (p): p is ProductItem =>
+      Boolean(p && typeof p === 'object' && 'id' in p && 'name' in p),
+  );
+  const rawTransactions = Array.isArray(payload.transactions)
+    ? payload.transactions.filter(
+        (t): t is ProductTransaction =>
+          Boolean(t && typeof t === 'object' && 'id' in t && 'productId' in t),
+      )
+    : [];
+  const {items: transactions} = normalizeLegacyRefCodes(rawTransactions);
+  const payLaterOrders = Array.isArray(payload.payLaterOrders)
+    ? payload.payLaterOrders.filter(
+        (o): o is PayLaterOrder =>
+          Boolean(o && typeof o === 'object' && 'id' in o && 'customerName' in o),
+      )
+    : [];
+  const homeProductOrder = Array.isArray(payload.homeProductOrder)
+    ? payload.homeProductOrder.filter((id): id is string => typeof id === 'string')
+    : [];
+
+  const pdfSettings = normalizePdfExportSettings(
+    payload.pdfSettings as Partial<PdfExportSettings> | undefined,
+  );
+
+  const parsedProfile =
+    payload.userProfile && typeof payload.userProfile === 'object'
+      ? (payload.userProfile as Partial<UserProfile>)
+      : {};
+  const userProfile: UserProfile = {
+    ...DEFAULT_USER_PROFILE,
+    ...parsedProfile,
+  };
+
+  const themeSettings = normalizeThemeSettings(
+    payload.themeSettings as Partial<ThemeSettings> | undefined,
+  );
+
+  const staffList = normalizeStaffList(payload.staffList, userProfile);
+  const requestedActiveStaffId =
+    typeof payload.activeStaffId === 'string' ? payload.activeStaffId : '';
+  const activeMember =
+    staffList.find((m) => m.id === requestedActiveStaffId && m.isActive) ??
+    staffList.find((m) => m.role === 'owner') ??
+    staffList[0];
+
+  const syncedProfile: UserProfile = {
+    username: activeMember.name,
+    phone: activeMember.phone,
+    email: activeMember.email,
+    avatarDataUrl: activeMember.avatarDataUrl,
+  };
+
+  return {
+    exportedAt:
+      typeof record.exportedAt === 'string'
+        ? record.exportedAt
+        : new Date().toISOString(),
+    data: {
+      categories,
+      products,
+      transactions,
+      payLaterOrders,
+      homeProductOrder,
+      pdfSettings,
+      userProfile: syncedProfile,
+      themeSettings,
+      staffList,
+      activeStaffId: activeMember.id,
+    },
+  };
+}
+
+export function useMasterStore() {
+  const [initialData] = useState(loadInitialMasterData);
+  const [initialProfile] = useState(loadInitialUserProfile);
+  const [initialStaffState] = useState(() =>
+    loadInitialStaffState(initialProfile),
+  );
+  const [categories, setCategories] = useState<CategoryItem[]>(
+    initialData.categories,
+  );
+  const [products, setProducts] = useState<ProductItem[]>(initialData.products);
+  const [transactions, setTransactions] = useState<ProductTransaction[]>(() =>
+    loadInitialTransactions(initialData.products),
+  );
+  const [payLaterOrders, setPayLaterOrders] = useState<PayLaterOrder[]>(
+    loadInitialPayLaterOrders,
+  );
+  const [homeProductOrder, setHomeProductOrder] = useState<string[]>(
+    loadInitialHomeProductOrder,
+  );
+  const [pdfSettings, setPdfSettings] = useState<PdfExportSettings>(
+    loadInitialPdfSettings,
+  );
+  const [userProfile, setUserProfile] = useState<UserProfile>(initialProfile);
+  const [staffList, setStaffList] = useState<StaffMember[]>(
+    initialStaffState.staffList,
+  );
+  const [activeStaffId, setActiveStaffId] = useState<string>(
+    initialStaffState.activeStaffId,
+  );
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(
+    loadInitialLastBackupAt,
+  );
+  const [themeSettings, setThemeSettings] = useState<ThemeSettings>(() => {
+    const initial = loadInitialThemeSettings();
+    applyThemeToDocument(initial);
+    return initial;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [categories]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(products));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [products]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        TRANSACTIONS_STORAGE_KEY,
+        JSON.stringify(transactions),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [transactions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PAY_LATER_STORAGE_KEY,
+        JSON.stringify(payLaterOrders),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [payLaterOrders]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        HOME_PRODUCT_ORDER_KEY,
+        JSON.stringify(homeProductOrder),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [homeProductOrder]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PDF_SETTINGS_STORAGE_KEY,
+        JSON.stringify(pdfSettings),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [pdfSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        USER_PROFILE_STORAGE_KEY,
+        JSON.stringify(userProfile),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [userProfile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STAFF_LIST_STORAGE_KEY, JSON.stringify(staffList));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [staffList]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_STAFF_ID_STORAGE_KEY, activeStaffId);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [activeStaffId]);
+
+  useEffect(() => {
+    try {
+      if (lastBackupAt) {
+        localStorage.setItem(LAST_BACKUP_AT_STORAGE_KEY, lastBackupAt);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [lastBackupAt]);
+
+  useEffect(() => {
+    applyThemeToDocument(themeSettings);
+    try {
+      localStorage.setItem(
+        THEME_SETTINGS_STORAGE_KEY,
+        JSON.stringify(themeSettings),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    if (
+      themeSettings.surface !== 'system' ||
+      typeof window === 'undefined' ||
+      !window.matchMedia
+    ) {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleSystemChange = () => {
+      applyThemeToDocument(themeSettings);
+    };
+    mediaQuery.addEventListener('change', handleSystemChange);
+    return () => {
+      mediaQuery.removeEventListener('change', handleSystemChange);
+    };
+  }, [themeSettings]);
+
+  return {
+    categories,
+    setCategories,
+    products,
+    setProducts,
+    transactions,
+    setTransactions,
+    payLaterOrders,
+    setPayLaterOrders,
+    homeProductOrder,
+    setHomeProductOrder,
+    pdfSettings,
+    setPdfSettings,
+    userProfile,
+    setUserProfile,
+    staffList,
+    setStaffList,
+    activeStaffId,
+    setActiveStaffId,
+    lastBackupAt,
+    setLastBackupAt,
+    themeSettings,
+    setThemeSettings,
+  };
+}
