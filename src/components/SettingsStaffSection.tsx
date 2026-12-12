@@ -24,6 +24,7 @@ import {
 } from '../data/masterDataStore.ts';
 import type {ConfirmDialogState} from './ConfirmDialog.tsx';
 import type {ToastTone} from './ToastContainer.tsx';
+import {useHardwareBack} from '../utils/hardwareBack.ts';
 
 interface SettingsStaffSectionProps {
   staffList: StaffMember[];
@@ -62,6 +63,13 @@ export default function SettingsStaffSection({
   const [roleEditingMember, setRoleEditingMember] =
     useState<StaffMember | null>(null);
   const [roleEditDraft, setRoleEditDraft] = useState<StaffRole>('kasir');
+
+  useHardwareBack(modalOpen, () => setModalOpen(false), 20);
+  useHardwareBack(
+    roleEditingMember !== null,
+    () => setRoleEditingMember(null),
+    20,
+  );
 
   useEffect(() => {
     if (!modalOpen && !roleInfoOpen && !roleEditingMember) return;

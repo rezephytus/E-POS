@@ -1,5 +1,6 @@
 import {AnimatePresence, motion} from 'motion/react';
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {
   IoArrowDown,
   IoArrowUndoOutline,
@@ -820,6 +821,11 @@ export function ReportHeader({
   const chartScrollRef = useRef<HTMLDivElement>(null);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [sortMenuRect, setSortMenuRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
   const {
     buckets,
     rangeTitle,
@@ -833,13 +839,29 @@ export function ReportHeader({
 
   useEffect(() => {
     if (!sortMenuOpen) return;
+
+    const updateRect = () => {
+      const el = sortDropdownRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setSortMenuRect({
+        top: rect.bottom,
+        left: rect.left,
+        width: rect.width,
+      });
+    };
+
+    updateRect();
+
     const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
       if (
-        sortDropdownRef.current &&
-        !sortDropdownRef.current.contains(event.target as Node)
+        sortDropdownRef.current?.contains(target) ||
+        target?.closest('[data-dropdown-portal="report-sort"]')
       ) {
-        setSortMenuOpen(false);
+        return;
       }
+      setSortMenuOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -848,9 +870,13 @@ export function ReportHeader({
     };
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', updateRect);
+    window.addEventListener('scroll', updateRect, true);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', updateRect);
+      window.removeEventListener('scroll', updateRect, true);
     };
   }, [sortMenuOpen]);
 
@@ -1213,51 +1239,65 @@ export function ReportHeader({
                   />
                 </button>
 
-                <AnimatePresence>
-                  {sortMenuOpen && (
-                    <motion.div
-                      role="listbox"
-                      aria-label="Urutkan produk"
-                      initial={{opacity: 0, height: 0}}
-                      animate={{opacity: 1, height: 'auto'}}
-                      exit={{opacity: 0, height: 0}}
-                      transition={{
-                        height: {duration: 0.2, ease: [0.22, 1, 0.36, 1]},
-                        opacity: {duration: 0.14, ease: 'easeOut'},
-                      }}
-                      className="absolute left-0 top-full z-50 w-full overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.9)]"
-                    >
-                      <div className="max-h-60 overflow-y-auto p-1">
-                        {PRODUCT_SORT_OPTIONS.map((opt) => {
-                          const isSelected =
-                            productOrdering.productSortMode === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              role="option"
-                              aria-selected={isSelected}
-                              onClick={() => {
-                                productOrdering.selectSortMode(opt.id);
-                                setSortMenuOpen(false);
-                              }}
-                              className={`flex min-h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-left text-xs transition-colors ${
-                                isSelected
-                                  ? 'bg-accent/15 font-semibold text-accent'
-                                  : 'text-ink-2 hover:bg-line/[0.06]'
-                              }`}
-                            >
-                              <span className="truncate">{opt.label}</span>
-                              {isSelected && (
-                                <IoCheckmark className="h-3.5 w-3.5 shrink-0 text-accent" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </motion.div>
+                {typeof document !== 'undefined' &&
+                  createPortal(
+                    <AnimatePresence>
+                      {sortMenuOpen && sortMenuRect && (
+                        <motion.div
+                          key="report-sort-filter"
+                          data-dropdown-portal="report-sort"
+                          role="listbox"
+                          aria-label="Urutkan produk"
+                          style={{
+                            top: sortMenuRect.top,
+                            left: sortMenuRect.left,
+                            width: sortMenuRect.width,
+                          }}
+                          initial={{opacity: 0, height: 0}}
+                          animate={{opacity: 1, height: 'auto'}}
+                          exit={{opacity: 0, height: 0}}
+                          transition={{
+                            height: {duration: 0.22, ease: [0.22, 1, 0.36, 1]},
+                            opacity: {duration: 0.16, ease: 'easeOut'},
+                          }}
+                          className="fixed z-[65] overflow-hidden rounded-t-none rounded-b-xl border-x border-b border-accent bg-surface-elevated/65 backdrop-blur-[10px] backdrop-saturate-150 shadow-[0_14px_32px_rgba(0,0,0,0.22)] dark:shadow-[0_14px_32px_rgba(0,0,0,0.85)]"
+                        >
+                          <div className="max-h-60 overflow-y-auto p-1.5">
+                            {PRODUCT_SORT_OPTIONS.map((opt) => {
+                              const isSelected =
+                                productOrdering.productSortMode === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  onClick={() => {
+                                    productOrdering.selectSortMode(opt.id);
+                                    setSortMenuOpen(false);
+                                  }}
+                                  className={`flex min-h-[38px] w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
+                                    isSelected
+                                      ? 'bg-accent/15 font-semibold text-accent'
+                                      : 'text-ink-2 hover:bg-line/[0.06] hover:text-ink'
+                                  }`}
+                                >
+                                  <span className="truncate">{opt.label}</span>
+                                  {isSelected && (
+                                    <IoCheckmark
+                                      className="h-3.5 w-3.5 shrink-0 text-accent"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>,
+                    document.body,
                   )}
-                </AnimatePresence>
               </div>
 
               {productOrdering.groupedCategoryBreakdown.some(

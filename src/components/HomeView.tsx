@@ -46,6 +46,7 @@ import {
 } from '../data/masterDataStore.ts';
 import ProductTransactionHistoryPage from './ProductTransactionHistoryPage.tsx';
 import type {ToastOptions, ToastTone} from './ToastContainer.tsx';
+import {useHardwareBack} from '../utils/hardwareBack.ts';
 
 export type HomeSortOption =
   | 'custom'
@@ -891,6 +892,28 @@ export default function HomeView({
     return items;
   }, [cartItems, productMap]);
 
+  const showFloatingCart =
+    !showHistory &&
+    !cartOpen &&
+    !selectedProduct &&
+    !reorderMode &&
+    resolvedCartItems.length > 0;
+
+  useHardwareBack(
+    showFloatingCart && floatingCartExpanded,
+    () => setFloatingCartExpanded(false),
+    10,
+  );
+  useHardwareBack(editingProduct !== null, () => setEditingProduct(null), 20);
+  useHardwareBack(
+    openMenuProductId !== null,
+    () => {
+      setOpenMenuProductId(null);
+      setMenuPosition(null);
+    },
+    25,
+  );
+
   const cartQtyMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of resolvedCartItems) {
@@ -997,13 +1020,6 @@ export default function HomeView({
     dragStateRef.current = null;
     setDraggingProductId(null);
   };
-
-  const showFloatingCart =
-    !showHistory &&
-    !cartOpen &&
-    !selectedProduct &&
-    !reorderMode &&
-    resolvedCartItems.length > 0;
 
   return (
     <section

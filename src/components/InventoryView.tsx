@@ -46,6 +46,7 @@ import type {
   ToastOptions,
   ToastTone,
 } from './ToastContainer.tsx';
+import {useHardwareBack} from '../utils/hardwareBack.ts';
 
 export type InventorySortOption =
   | 'az'
@@ -643,6 +644,35 @@ export default function InventoryView({
   } | null>(null);
   const rowsContainerRef = useRef<HTMLDivElement>(null);
   const qtyInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  useHardwareBack(
+    stockModalOpen,
+    () => {
+      setOpenRowDropdownId(null);
+      setDropdownRect(null);
+      setStockModalOpen(false);
+    },
+    20,
+  );
+  useHardwareBack(
+    stockModalOpen && openRowDropdownId !== null,
+    () => {
+      setStockRows((prev) =>
+        prev.map((row) => {
+          if (row.rowId !== openRowDropdownId) return row;
+          const prod = products.find((p) => p.id === row.productId);
+          return {
+            ...row,
+            searchText: prod?.name ?? '',
+            isFiltering: false,
+          };
+        }),
+      );
+      setOpenRowDropdownId(null);
+      setDropdownRect(null);
+    },
+    30,
+  );
 
   useEffect(() => {
     if (!stockModalOpen) return;

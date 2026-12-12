@@ -35,6 +35,7 @@ import {
 import ProductTransactionHistoryPage from './ProductTransactionHistoryPage.tsx';
 import type {ConfirmDialogState} from './ConfirmDialog.tsx';
 import type {ToastTone} from './ToastContainer.tsx';
+import {useHardwareBack} from '../utils/hardwareBack.ts';
 
 export type MasterTab = 'produk' | 'kategori';
 
@@ -396,6 +397,14 @@ export default function MasterDataView({
   const [prodStock, setProdStock] = useState('');
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
+
+  useHardwareBack(productModalOpen, () => setProductModalOpen(false), 20);
+  useHardwareBack(categoryModalOpen, () => setCategoryModalOpen(false), 20);
+  useHardwareBack(
+    categoryDropdownOpen,
+    () => setCategoryDropdownOpen(false),
+    30,
+  );
 
   const selectedProduct = useMemo(
     () => products.find((p) => p.id === selectedProductId) ?? null,

@@ -64,6 +64,11 @@ import {
   type TransactionFilter,
   type UserProfile,
 } from './data/masterDataStore.ts';
+import {
+  getBackLayerCount,
+  popTopBackLayer,
+  subscribeBackLayers,
+} from './utils/hardwareBack.ts';
 
 const HEADER_CONTROL_TRANSITION = {
   duration: 0.11,
@@ -136,6 +141,7 @@ export default function App() {
   const [homeCartOpen, setHomeCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [activePayLaterId, setActivePayLaterId] = useState<string | null>(null);
+  const [isEditingCartFromMenu, setIsEditingCartFromMenu] = useState(false);
   const [payLaterName, setPayLaterName] = useState('');
   const [selectedHomeProductId, setSelectedHomeProductId] = useState<
     string | null
@@ -235,8 +241,21 @@ export default function App() {
     };
   }, []);
 
-  // Sync browser/mobile hardware Back button with sub-menus, detail views, and global modals
+  // Sync browser/mobile hardware Back button with tabs, sub-menus, detail views, and global/child modals
   const suppressNextPopCountRef = useRef(0);
+  const [childBackLayerCount, setChildBackLayerCount] = useState(getBackLayerCount);
+  useEffect(() => {
+    return subscribeBackLayers(() => {
+      setChildBackLayerCount(getBackLayerCount());
+    });
+  }, []);
+
+  const hasNonHomeTab = !isLoggedOut && activeTab !== 'home';
+  const hasHomeCartEditBack =
+    !isLoggedOut &&
+    activeTab === 'home' &&
+    !homeCartOpen &&
+    isEditingCartFromMenu;
   const hasSubViewOpen =
     !isLoggedOut &&
     ((activeTab === 'settings' && settingsSection !== null) ||
@@ -247,71 +266,20 @@ export default function App() {
         (invSelectedProductId !== null || invShowAllHistory)));
   const hasModalOpen =
     confirmDialog !== null ||
-    (!isLoggedOut && (exportModalOpen || stockExportModalOpen));
-  const targetHistoryDepth = (hasSubViewOpen ? 1 : 0) + (hasModalOpen ? 1 : 0);
+    (!isLoggedOut &&
+      (exportModalOpen ||
+        stockExportModalOpen ||
+        (activeTab === 'settings' &&
+          settingsSection === 'staff' &&
+          staffRoleInfoOpen)));
+  const targetHistoryDepth =
+    (hasNonHomeTab ? 1 : 0) +
+    (hasHomeCartEditBack ? 2 : 0) +
+    (hasSubViewOpen ? 1 : 0) +
+    (hasModalOpen ? 1 : 0) +
+    childBackLayerCount;
 
   const handleHardwareBackRef = useRef<() => void>(() => {});
-  handleHardwareBackRef.current = () => {
-    if (confirmDialog !== null) {
-      setConfirmDialog(null);
-      return;
-    }
-    if (exportModalOpen) {
-      setExportModalOpen(false);
-      return;
-    }
-    if (stockExportModalOpen) {
-      setStockExportModalOpen(false);
-      return;
-    }
-    if (activeTab === 'settings' && settingsSection !== null) {
-      if (staffRoleInfoOpen) {
-        setStaffRoleInfoOpen(false);
-        return;
-      }
-      startUiTransition(() => {
-        setSettingsSection(null);
-      });
-      return;
-    }
-    if (activeTab === 'home') {
-      if (selectedHomeProductId !== null) {
-        startUiTransition(() => {
-          setSelectedHomeProductId(null);
-          setHomeHistoryFilter('semua');
-        });
-        return;
-      }
-      if (homeShowHistory) {
-        startUiTransition(() => {
-          setHomeShowHistory(false);
-          setHomeHistoryFilter('semua');
-        });
-        return;
-      }
-      if (homeCartOpen) {
-        setHomeCartOpen(false);
-        return;
-      }
-    }
-    if (activeTab === 'master-data' && selectedMasterProductId !== null) {
-      startUiTransition(() => {
-        setSelectedMasterProductId(null);
-        setMasterHistoryFilter('semua');
-      });
-      return;
-    }
-    if (
-      activeTab === 'inventory' &&
-      (invSelectedProductId !== null || invShowAllHistory)
-    ) {
-      startUiTransition(() => {
-        setInvSelectedProductId(null);
-        setInvShowAllHistory(false);
-        setInvHistoryFilter('semua');
-      });
-    }
-  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -466,6 +434,12 @@ export default function App() {
         if (tab === 'home') {
           setHomeShowHistory(false);
           setHomeCartOpen(false);
+          if (isEditingCartFromMenu) {
+            setCartItems([]);
+            setActivePayLaterId(null);
+            setPayLaterName('');
+            setIsEditingCartFromMenu(false);
+          }
           setSelectedHomeProductId(null);
           setHomeHistoryFilter('semua');
         }
@@ -511,6 +485,85 @@ export default function App() {
       destinationWeight,
       tab,
     );
+  };
+
+  handleHardwareBackRef.current = () => {
+    if (confirmDialog !== null) {
+      setConfirmDialog(null);
+      return;
+    }
+    if (popTopBackLayer()) {
+      return;
+    }
+    if (exportModalOpen) {
+      setExportModalOpen(false);
+      return;
+    }
+    if (stockExportModalOpen) {
+      setStockExportModalOpen(false);
+      return;
+    }
+    if (activeTab === 'settings' && settingsSection !== null) {
+      if (staffRoleInfoOpen) {
+        setStaffRoleInfoOpen(false);
+        return;
+      }
+      startUiTransition(() => {
+        setSettingsSection(null);
+      });
+      return;
+    }
+    if (activeTab === 'home') {
+      if (selectedHomeProductId !== null) {
+        startUiTransition(() => {
+          setSelectedHomeProductId(null);
+          setHomeHistoryFilter('semua');
+        });
+        return;
+      }
+      if (homeShowHistory) {
+        startUiTransition(() => {
+          setHomeShowHistory(false);
+          setHomeHistoryFilter('semua');
+        });
+        return;
+      }
+      if (homeCartOpen) {
+        setHomeCartOpen(false);
+        return;
+      }
+      if (isEditingCartFromMenu) {
+        startUiTransition(() => {
+          setCartItems([]);
+          setActivePayLaterId(null);
+          setPayLaterName('');
+          setIsEditingCartFromMenu(false);
+          setHomeCartOpen(true);
+        });
+        return;
+      }
+    }
+    if (activeTab === 'master-data' && selectedMasterProductId !== null) {
+      startUiTransition(() => {
+        setSelectedMasterProductId(null);
+        setMasterHistoryFilter('semua');
+      });
+      return;
+    }
+    if (
+      activeTab === 'inventory' &&
+      (invSelectedProductId !== null || invShowAllHistory)
+    ) {
+      startUiTransition(() => {
+        setInvSelectedProductId(null);
+        setInvShowAllHistory(false);
+        setInvHistoryFilter('semua');
+      });
+      return;
+    }
+    if (!isLoggedOut && (pendingNavTab ?? activeTab) !== 'home') {
+      handleBottomTabChange('home');
+    }
   };
 
   const handleAddToCart = (productId: string) => {
@@ -593,6 +646,7 @@ export default function App() {
     }
     setCartItems([]);
     setActivePayLaterId(null);
+    setIsEditingCartFromMenu(false);
     setPayLaterName('');
     notify(
       activeOrder
@@ -612,6 +666,7 @@ export default function App() {
     if (validItems.length === 0) {
       setCartItems([]);
       setActivePayLaterId(null);
+      setIsEditingCartFromMenu(false);
       setPayLaterName('');
       return;
     }
@@ -681,6 +736,7 @@ export default function App() {
     }
     setCartItems([]);
     setActivePayLaterId(null);
+    setIsEditingCartFromMenu(false);
     setPayLaterName('');
     setHomeCartOpen(false);
     notify(summaryLabel, 'success', {
@@ -718,6 +774,7 @@ export default function App() {
     if (orderItems.length === 0) {
       setCartItems([]);
       setActivePayLaterId(null);
+      setIsEditingCartFromMenu(false);
       setPayLaterName('');
       return;
     }
@@ -842,6 +899,7 @@ export default function App() {
 
     setCartItems([]);
     setActivePayLaterId(null);
+    setIsEditingCartFromMenu(false);
     setPayLaterName('');
     notify(toastMessage, toastTone, {
       kind: 'paylater',
@@ -866,6 +924,7 @@ export default function App() {
       })),
     );
     setActivePayLaterId(order.id);
+    setIsEditingCartFromMenu(true);
     setPayLaterName(order.customerName === '-' ? '' : order.customerName);
     setHomeCartOpen(false);
   };
@@ -883,6 +942,7 @@ export default function App() {
         if (activePayLaterId === orderId) {
           setCartItems([]);
           setActivePayLaterId(null);
+          setIsEditingCartFromMenu(false);
           setPayLaterName('');
         }
         notify(`Bayar nanti "${target?.customerName ?? ''}" dihapus`, 'info');
@@ -944,6 +1004,12 @@ export default function App() {
     startUiTransition(() => {
       setHomeShowHistory(false);
       setSelectedHomeProductId(null);
+      if (!homeCartOpen && isEditingCartFromMenu) {
+        setCartItems([]);
+        setActivePayLaterId(null);
+        setPayLaterName('');
+        setIsEditingCartFromMenu(false);
+      }
       setHomeCartOpen((prev) => !prev);
     });
   };
@@ -1281,6 +1347,7 @@ export default function App() {
     setUserProfile(data.userProfile);
     setCartItems([]);
     setActivePayLaterId(null);
+    setIsEditingCartFromMenu(false);
     setPayLaterName('');
     setIsLoggedOut(false);
   };

@@ -6,6 +6,7 @@ import {
   IoChevronDown,
   IoChevronForward,
 } from 'react-icons/io5';
+import {useHardwareBack} from '../utils/hardwareBack.ts';
 
 interface CustomDatePickerProps {
   id?: string;
@@ -103,6 +104,8 @@ export default function CustomDatePicker({
 }: CustomDatePickerProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useHardwareBack(open, () => setOpen(false), 30);
 
   const selected = useMemo(() => parseYmd(value), [value]);
   const [viewYear, setViewYear] = useState(selected.year);

@@ -12,6 +12,7 @@ import {
   IoClose,
   IoInformationCircle,
 } from 'react-icons/io5';
+import {useHardwareBack} from '../utils/hardwareBack.ts';
 
 export type ToastTone = 'success' | 'info' | 'error';
 
@@ -126,6 +127,8 @@ export default function ToastContainer({
   onDismiss,
 }: ToastContainerProps) {
   const [activeDetail, setActiveDetail] = useState<ToastDetail | null>(null);
+
+  useHardwareBack(activeDetail !== null, () => setActiveDetail(null), 30);
 
   useEffect(() => {
     if (!activeDetail) return;
