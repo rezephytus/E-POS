@@ -56,9 +56,13 @@ import {
   DEFAULT_MERCHANT_ID,
   DEFAULT_PDF_SETTINGS,
   DEFAULT_THEME_SETTINGS,
+  convertMeasurementUnit,
   generateInvoiceCode,
   generateMerchantCode,
   getEffectivePermissions,
+  getProductUnitShortLabel,
+  isProductSoldInBranch,
+  resolveProductPromoPrice,
   useMasterStore,
   type EposBackupData,
   type GroupedTransaction,
@@ -76,6 +80,8 @@ import {
   popTopBackLayer,
   subscribeBackLayers,
 } from './utils/hardwareBack.ts';
+import {printThermalReceipt} from './utils/thermalPrinter.ts';
+import LanguageSwitchButton from './components/LanguageSwitchButton.tsx';
 
 const HEADER_CONTROL_TRANSITION = {
   duration: 0.11,
@@ -145,6 +151,12 @@ export default function App() {
     setRememberedLogin,
     rolePermissions,
     setRolePermissions,
+    promotions,
+    setPromotions,
+    recipes,
+    setRecipes,
+    receiptSettings,
+    setReceiptSettings,
     lastBackupAt,
     setLastBackupAt,
   } = useMasterStore();
@@ -167,6 +179,21 @@ export default function App() {
     tabs.push('settings');
     return tabs;
   }, [effectivePermissions]);
+
+  const activeMerchantObj = useMemo(
+    () =>
+      merchants.find((m) => m.id === activeMerchantId) ?? merchants[0] ?? null,
+    [merchants, activeMerchantId],
+  );
+  const disabledProductIdsForActiveStore = useMemo(
+    () =>
+      products
+        .filter(
+          (p) => !isProductSoldInBranch(p.id, activeMerchantObj, activeBranchId),
+        )
+        .map((p) => p.id),
+    [products, activeMerchantObj, activeBranchId],
+  );
 
   const [activeTab, setActiveTab] = useState<NavTabId>('home');
   const [homeSearchQuery, setHomeSearchQuery] = useState('');
@@ -259,10 +286,14 @@ export default function App() {
         settingsSection === 'profile' ||
         (settingsSection === 'store' &&
           effectivePermissions.storeManagement) ||
+        (settingsSection === 'product-management' &&
+          effectivePermissions.productManagement) ||
         (settingsSection === 'staff' &&
           effectivePermissions.staffManagement) ||
         (settingsSection === 'template-report' &&
           effectivePermissions.templateReport) ||
+        (settingsSection === 'receipt-settings' &&
+          effectivePermissions.receiptSettings) ||
         (settingsSection === 'themes' && effectivePermissions.themes) ||
         (settingsSection === 'backup-restore' &&
           effectivePermissions.backupRestore);
@@ -642,6 +673,16 @@ export default function App() {
 
   const handleAddToCart = (productId: string) => {
     const product = products.find((p) => p.id === productId);
+    if (
+      product &&
+      !isProductSoldInBranch(product.id, activeMerchantObj, activeBranchId)
+    ) {
+      notify(
+        `"${product.name}" tidak dijual di toko atau cabang aktif`,
+        'error',
+      );
+      return;
+    }
     if (!product || product.stock <= 0) {
       notify(
         product
@@ -656,7 +697,7 @@ export default function App() {
       cartItems.find((item) => item.productId === productId)?.qty ?? 0;
     if (currentQty >= product.stock) {
       notify(
-        `Stok "${product.name}" tersisa ${product.stock} pcs, lakukan re-stock segera`,
+        `Stok "${product.name}" tersisa ${product.stock} ${getProductUnitShortLabel(product.unitType)}, lakukan re-stock segera`,
         'error',
       );
       return;
@@ -690,7 +731,7 @@ export default function App() {
       }
       if (currentQty + delta > product.stock) {
         notify(
-          `Stok "${product.name}" tersisa ${product.stock} pcs, lakukan re-stock segera`,
+          `Stok "${product.name}" tersisa ${product.stock} ${getProductUnitShortLabel(product.unitType)}, lakukan re-stock segera`,
           'error',
         );
         return;
@@ -745,6 +786,26 @@ export default function App() {
       return;
     }
 
+    const nowDate = new Date();
+    const prodMap = new Map(products.map((p) => [p.id, p]));
+    const promoPriceById = new Map(
+      validItems.map((item) => {
+        const prod = prodMap.get(item.productId);
+        return [
+          item.productId,
+          prod
+            ? resolveProductPromoPrice(
+                prod,
+                promotions,
+                activeMerchantId,
+                activeBranchId,
+                nowDate,
+              )
+            : null,
+        ] as const;
+      }),
+    );
+
     const qtyByProduct = new Map<string, number>();
     for (const item of validItems) {
       qtyByProduct.set(
@@ -753,25 +814,65 @@ export default function App() {
       );
     }
 
+    const recipeDeductionByIngredient = new Map<string, number>();
+    for (const item of validItems) {
+      const matchedRecipe = recipes.find(
+        (r) =>
+          r.isActive && r.autoDeductStock && r.targetProductId === item.productId,
+      );
+      if (!matchedRecipe) continue;
+      const yieldFactor = Math.max(1, matchedRecipe.yieldQty || 1);
+      for (const ing of matchedRecipe.ingredients) {
+        const ingProd = prodMap.get(ing.ingredientProductId);
+        if (!ingProd || ing.qty <= 0) continue;
+        const neededPerPortion = ing.qty / yieldFactor;
+        const convertedNeeded = convertMeasurementUnit(
+          neededPerPortion * item.qty,
+          ing.unit,
+          ingProd.unitType ?? 'pcs',
+        );
+        recipeDeductionByIngredient.set(
+          ingProd.id,
+          (recipeDeductionByIngredient.get(ingProd.id) ?? 0) + convertedNeeded,
+        );
+      }
+    }
+
     setProducts((prev) =>
       prev.map((product) => {
-        const sold = qtyByProduct.get(product.id);
-        return sold
-          ? {...product, stock: Math.max(0, product.stock - sold)}
-          : product;
+        const sold = qtyByProduct.get(product.id) ?? 0;
+        const recipeUsed = recipeDeductionByIngredient.get(product.id) ?? 0;
+        const totalDeduction = sold + recipeUsed;
+        if (totalDeduction <= 0) return product;
+        return {
+          ...product,
+          stock: Math.max(0, Number((product.stock - totalDeduction).toFixed(4))),
+        };
       }),
     );
 
-    const nowIso = new Date().toISOString();
+    const nowIso = nowDate.toISOString();
     const sharedRefCode = generateInvoiceCode('keluar', nowIso, transactions);
     const activeOrder = activePayLaterId
       ? payLaterOrders.find((o) => o.id === activePayLaterId)
       : null;
-    const txNote = activeOrder
+    const baseTxNote = activeOrder
       ? activeOrder.customerName === '-'
         ? 'Penjualan kasir'
         : `Penjualan kasir · ${activeOrder.customerName}`
       : 'Penjualan kasir';
+    const appliedPromoNames = Array.from(
+      new Set(
+        validItems
+          .map((item) => promoPriceById.get(item.productId)?.appliedPromo)
+          .filter((p): p is NonNullable<typeof p> => Boolean(p))
+          .map((p) => (p.eventName ?? '').trim() || p.name),
+      ),
+    );
+    const txNote =
+      appliedPromoNames.length > 0
+        ? `${baseTxNote} · Promo: ${appliedPromoNames.join(', ')}`
+        : baseTxNote;
 
     const newTransactions: ProductTransaction[] = validItems.map((item) => ({
       id: crypto.randomUUID(),
@@ -783,10 +884,10 @@ export default function App() {
       refCode: sharedRefCode,
     }));
 
-    const prodMap = new Map(products.map((p) => [p.id, p]));
     const detailItems: ToastDetailItem[] = validItems.map((item) => {
       const prod = prodMap.get(item.productId);
-      const price = prod?.price ?? 0;
+      const promoInfo = promoPriceById.get(item.productId);
+      const price = promoInfo?.finalPrice ?? prod?.price ?? 0;
       return {
         name: prod?.name ?? 'Produk',
         qty: item.qty,
@@ -825,6 +926,64 @@ export default function App() {
         items: detailItems,
       },
     });
+
+    if (receiptSettings.autoPrintOnCheckout) {
+      const activeBranchObj =
+        activeBranchId === ''
+          ? null
+          : activeMerchantObj?.branches.find((b) => b.id === activeBranchId) ??
+            activeMerchantObj?.branches[0] ??
+            null;
+      const dateTimeLabel = nowDate.toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      let originalSubtotal = 0;
+      let totalPromoSavings = 0;
+      const receiptItems = validItems.map((item) => {
+        const prod = prodMap.get(item.productId);
+        const promoInfo = promoPriceById.get(item.productId);
+        const basePrice = prod?.price ?? 0;
+        const unitPrice = promoInfo?.finalPrice ?? basePrice;
+        originalSubtotal += basePrice * item.qty;
+        totalPromoSavings += Math.max(0, basePrice - unitPrice) * item.qty;
+        return {
+          name: prod?.name ?? 'Produk',
+          qty: item.qty,
+          unitPrice,
+          subtotal: item.qty * unitPrice,
+          unitLabel: getProductUnitShortLabel(prod?.unitType),
+        };
+      });
+
+      void printThermalReceipt(
+        {
+          storeName: activeMerchantObj?.name || pdfSettings.storeName || 'Toko E·POS',
+          storeAddress: pdfSettings.storeAddress,
+          branchName:
+            activeBranchId === ''
+              ? 'Semua Cabang'
+              : activeBranchObj?.name ?? 'Cabang Pusat',
+          cashierName: currentStaffMember?.name || userProfile.username || 'Kasir',
+          storeLogoDataUrl: pdfSettings.storeLogoDataUrl,
+          orderNumber: sharedRefCode,
+          dateTimeLabel,
+          items: receiptItems,
+          subtotal: originalSubtotal,
+          promoDiscount: totalPromoSavings,
+          paymentLabel: 'Bayar (Tunai)',
+        },
+        receiptSettings,
+      ).catch((err) => {
+        notify(
+          err instanceof Error ? err.message : 'Gagal mencetak struk thermal',
+          'error',
+        );
+      });
+    }
   };
 
   const handleSavePayLater = (customerName: string) => {
@@ -832,14 +991,22 @@ export default function App() {
     const finalName = customerName.trim() || '-';
 
     const prodMap = new Map(products.map((p) => [p.id, p]));
+    const nowDate = new Date();
     const orderItems: PayLaterOrderItem[] = [];
     for (const item of cartItems) {
       const product = prodMap.get(item.productId);
       if (product && item.qty > 0) {
+        const promoInfo = resolveProductPromoPrice(
+          product,
+          promotions,
+          activeMerchantId,
+          activeBranchId,
+          nowDate,
+        );
         orderItems.push({
           productId: product.id,
           productName: product.name,
-          price: product.price,
+          price: promoInfo.finalPrice,
           qty: item.qty,
         });
       }
@@ -1030,15 +1197,18 @@ export default function App() {
     for (const c of categories) {
       catMap.set(c.id, c.name);
     }
+    const disabledSet = new Set(disabledProductIdsForActiveStore);
     const activeSorted = sortHomeProducts(
-      products.filter((p) => p.isActive !== false),
+      products.filter((p) => p.isActive !== false && !disabledSet.has(p.id)),
       homeSortBy,
       catMap,
       homeProductOrder,
     );
     const fullIds = [
       ...activeSorted.map((p) => p.id),
-      ...products.filter((p) => p.isActive === false).map((p) => p.id),
+      ...products
+        .filter((p) => p.isActive === false || disabledSet.has(p.id))
+        .map((p) => p.id),
     ];
     const fromIdx = fullIds.indexOf(fromId);
     const toIdx = fullIds.indexOf(toId);
@@ -1667,6 +1837,15 @@ export default function App() {
     if (data.rolePermissions) {
       setRolePermissions(data.rolePermissions);
     }
+    if (data.promotions) {
+      setPromotions(data.promotions);
+    }
+    if (data.recipes) {
+      setRecipes(data.recipes);
+    }
+    if (data.receiptSettings) {
+      setReceiptSettings(data.receiptSettings);
+    }
     setCartItems([]);
     setActivePayLaterId(null);
     setIsEditingCartFromMenu(false);
@@ -1710,6 +1889,17 @@ export default function App() {
             activeTab === 'report' ? (
               <ReportExportButton
                 onOpenExport={() => setExportModalOpen(true)}
+              />
+            ) : activeTab === 'settings' ? (
+              <LanguageSwitchButton
+                onLanguageChanged={(next) =>
+                  notify(
+                    next === 'en'
+                      ? 'System language changed to English'
+                      : 'Bahasa sistem diubah ke Bahasa Indonesia',
+                    'info',
+                  )
+                }
               />
             ) : undefined
           }
@@ -2053,6 +2243,10 @@ export default function App() {
                   onDeletePayLater={handleDeletePayLater}
                   cartOpen={homeCartOpen}
                   onCloseCart={() => setHomeCartOpen(false)}
+                  disabledProductIds={disabledProductIdsForActiveStore}
+                  promotions={promotions}
+                  activeMerchantId={activeMerchantId}
+                  activeBranchId={activeBranchId}
                   onCancelTransaction={handleCancelTransaction}
                   onReverseTransaction={handleReverseTransaction}
                   onDeleteTransaction={handleDeleteTransaction}
@@ -2169,6 +2363,12 @@ export default function App() {
                   }}
                   onSelectBranch={setActiveBranchId}
                   onSaveStaffList={handleSaveStaffList}
+                  promotions={promotions}
+                  onSavePromotions={setPromotions}
+                  recipes={recipes}
+                  onSaveRecipes={setRecipes}
+                  receiptSettings={receiptSettings}
+                  onSaveReceiptSettings={setReceiptSettings}
                   staffRoleInfoOpen={staffRoleInfoOpen}
                   onCloseStaffRoleInfo={() => setStaffRoleInfoOpen(false)}
                   backupData={{
@@ -2186,6 +2386,9 @@ export default function App() {
                     activeMerchantId,
                     activeBranchId,
                     rolePermissions,
+                    promotions,
+                    recipes,
+                    receiptSettings,
                   }}
                   lastBackupAt={lastBackupAt}
                   onBackupCompleted={(isoTimestamp) =>

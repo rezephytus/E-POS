@@ -6,18 +6,23 @@ import {
   IoClose,
   IoCreateOutline,
   IoLocationOutline,
+  IoPricetagOutline,
   IoStorefrontOutline,
   IoTrashOutline,
 } from 'react-icons/io5';
 import {
   DEFAULT_MERCHANT_ID,
   generateMerchantCode,
+  isProductSoldInBranch,
+  type CategoryItem,
   type MerchantAccount,
   type MerchantBranch,
+  type ProductItem,
   type StaffMember,
   type StaffRole,
 } from '../data/masterDataStore.ts';
 import type {ConfirmDialogState} from './ConfirmDialog.tsx';
+import SettingsProductManagementSection from './SettingsProductManagementSection.tsx';
 import type {ToastTone} from './ToastContainer.tsx';
 
 interface SettingsStoreSectionProps {
@@ -26,6 +31,8 @@ interface SettingsStoreSectionProps {
   activeBranchId: string;
   activeRole: StaffRole;
   staffList: StaffMember[];
+  products: ProductItem[];
+  categories: CategoryItem[];
   onSaveMerchants: (next: MerchantAccount[]) => void;
   onSaveStaffList: (nextList: StaffMember[], nextActiveId?: string) => void;
   onSelectMerchant: (merchantId: string) => void;
@@ -40,6 +47,8 @@ export default function SettingsStoreSection({
   activeBranchId,
   activeRole,
   staffList,
+  products,
+  categories,
   onSaveMerchants,
   onSaveStaffList,
   onSelectMerchant,
@@ -52,6 +61,7 @@ export default function SettingsStoreSection({
     merchants.find((m) => m.id === activeMerchantId) ?? merchants[0] ?? null;
   const branches = activeMerchant?.branches ?? [];
 
+  const [storeTab, setStoreTab] = useState<'toko' | 'produk'>('toko');
   const [storeNameDraft, setStoreNameDraft] = useState(
     activeMerchant?.name ?? '',
   );
@@ -196,11 +206,13 @@ export default function SettingsStoreSection({
       name: cleaned,
       code: generateMerchantCode(cleaned, merchants),
       isActive: true,
+      disabledProductIds: [],
       branches: [
         {
           id: newBranchId,
           name: 'Cabang Pusat',
           isActive: true,
+          disabledProductIds: [],
           createdAt: nowIso,
         },
       ],
@@ -272,6 +284,7 @@ export default function SettingsStoreSection({
       name: cleanedName,
       address: cleanedAddress || undefined,
       isActive: true,
+      disabledProductIds: [],
       createdAt: new Date().toISOString(),
     };
 
@@ -374,10 +387,67 @@ export default function SettingsStoreSection({
     });
   };
 
+  const activeCatalogProducts = products.filter((p) => p.isActive !== false);
+  const soldInActiveScopeCount = activeCatalogProducts.filter((p) =>
+    isProductSoldInBranch(p.id, activeMerchant, activeBranchId),
+  ).length;
+
   return (
     <div className="space-y-4 pb-10">
-      {/* Banner Kontrol Penuh Owner (Multi-Toko) */}
-      {isOwner && merchants.length > 1 && hasAnyInactiveStoreOrBranch && (
+      {/* Switcher Bagian Toko & Cabang / Produk Dijual */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-line/15 bg-surface/65 p-1.5 backdrop-blur-[10px]">
+        <button
+          type="button"
+          onClick={() => setStoreTab('toko')}
+          className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors ${
+            storeTab === 'toko'
+              ? 'bg-accent text-on-accent'
+              : 'text-ink-3 hover:bg-line/[0.06] hover:text-ink'
+          }`}
+        >
+          <IoStorefrontOutline className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Toko & Cabang</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setStoreTab('produk')}
+          className={`flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition-colors ${
+            storeTab === 'produk'
+              ? 'bg-accent text-on-accent'
+              : 'text-ink-3 hover:bg-line/[0.06] hover:text-ink'
+          }`}
+        >
+          <IoPricetagOutline className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Produk Dijual</span>
+          <span
+            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+              storeTab === 'produk'
+                ? 'bg-on-accent/20 text-on-accent'
+                : 'bg-line/10 text-ink-muted'
+            }`}
+          >
+            {soldInActiveScopeCount}/{activeCatalogProducts.length}
+          </span>
+        </button>
+      </div>
+
+      {storeTab === 'produk' ? (
+        <SettingsProductManagementSection
+          merchants={merchants}
+          activeMerchantId={activeMerchant.id}
+          activeBranchId={activeBranchId}
+          activeRole={activeRole}
+          products={products}
+          categories={categories}
+          onSaveMerchants={onSaveMerchants}
+          onSelectMerchant={onSelectMerchant}
+          onNotify={onNotify}
+          lockToActiveMerchant
+        />
+      ) : (
+        <>
+          {/* Banner Kontrol Penuh Owner (Multi-Toko) */}
+          {isOwner && merchants.length > 1 && hasAnyInactiveStoreOrBranch && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-accent/35 bg-accent/10 p-3.5 backdrop-blur-[10px]">
           <div className="min-w-0">
             <p className="text-xs font-bold text-ink">
@@ -809,6 +879,8 @@ export default function SettingsStoreSection({
           </button>
         </form>
       </div>
+        </>
+      )}
     </div>
   );
 }

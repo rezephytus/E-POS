@@ -21,12 +21,86 @@ export interface ProductPriceChange {
   changedAt: string;
 }
 
+export type ProductMeasurementUnit = 'pcs' | 'gram' | 'kg' | 'ml' | 'liter';
+
+export const PRODUCT_MEASUREMENT_UNITS: ReadonlyArray<{
+  id: ProductMeasurementUnit;
+  label: string;
+  shortLabel: string;
+  isFnbTrigger: boolean;
+  description: string;
+}> = [
+  {
+    id: 'pcs',
+    label: 'Satuan / Pcs',
+    shortLabel: 'pcs',
+    isFnbTrigger: false,
+    description: 'Produk retail atau satuan standar (non-gramasi).',
+  },
+  {
+    id: 'gram',
+    label: 'Gramasi (Gram)',
+    shortLabel: 'g',
+    isFnbTrigger: true,
+    description: 'Hitungan berat gram untuk bahan / menu F&B & Recipe.',
+  },
+  {
+    id: 'kg',
+    label: 'Kiloan (Kilogram)',
+    shortLabel: 'kg',
+    isFnbTrigger: true,
+    description: 'Hitungan berat kilogram untuk bahan / menu F&B & Recipe.',
+  },
+  {
+    id: 'ml',
+    label: 'Mililiter (ml)',
+    shortLabel: 'ml',
+    isFnbTrigger: true,
+    description: 'Hitungan takaran cair mililiter untuk F&B & Recipe.',
+  },
+  {
+    id: 'liter',
+    label: 'Liter (L)',
+    shortLabel: 'L',
+    isFnbTrigger: true,
+    description: 'Hitungan takaran cair liter untuk F&B & Recipe.',
+  },
+];
+
+export function isFnbMeasurementUnit(unit?: ProductMeasurementUnit): boolean {
+  return unit === 'gram' || unit === 'kg' || unit === 'ml' || unit === 'liter';
+}
+
+export function isFnbProduct(product?: Pick<ProductItem, 'unitType'> | null): boolean {
+  return isFnbMeasurementUnit(product?.unitType);
+}
+
+export function getProductUnitShortLabel(unit?: ProductMeasurementUnit): string {
+  return (
+    PRODUCT_MEASUREMENT_UNITS.find((u) => u.id === unit)?.shortLabel ?? 'pcs'
+  );
+}
+
+export function convertMeasurementUnit(
+  qty: number,
+  fromUnit: ProductMeasurementUnit,
+  toUnit: ProductMeasurementUnit,
+): number {
+  if (fromUnit === toUnit) return qty;
+  if (fromUnit === 'gram' && toUnit === 'kg') return qty / 1000;
+  if (fromUnit === 'kg' && toUnit === 'gram') return qty * 1000;
+  if (fromUnit === 'ml' && toUnit === 'liter') return qty / 1000;
+  if (fromUnit === 'liter' && toUnit === 'ml') return qty * 1000;
+  return qty;
+}
+
 export interface ProductItem {
   id: string;
   name: string;
   categoryId: string;
   price: number;
   stock: number;
+  unitType?: ProductMeasurementUnit;
   isActive?: boolean;
   createdAt: string;
   priceHistory?: ProductPriceChange[];
@@ -187,6 +261,7 @@ export interface PdfExportSettings {
   headerTitle: string;
   headerSubtitle: string;
   footerNote: string;
+  exportFileName?: string;
   defaultPaperSize: PaperSize;
   orientation: PdfOrientation;
   margin: PdfMarginSize;
@@ -234,6 +309,7 @@ export const DEFAULT_PDF_SETTINGS: PdfExportSettings = {
   headerTitle: 'Laporan Penjualan',
   headerSubtitle: '',
   footerNote: 'Dicetak dari E·POS',
+  exportFileName: '',
   defaultPaperSize: 'a4',
   orientation: 'landscape',
   margin: 'narrow',
@@ -585,8 +661,10 @@ export type RoleAccessKey =
   | 'inventory'
   | 'report'
   | 'storeManagement'
+  | 'productManagement'
   | 'staffManagement'
   | 'templateReport'
+  | 'receiptSettings'
   | 'themes'
   | 'backupRestore';
 
@@ -622,7 +700,12 @@ export const ROLE_ACCESS_ITEMS: ReadonlyArray<{
   {
     key: 'storeManagement',
     label: 'Store Management',
-    description: 'Kelola nama toko, cabang, & status aktif cabang.',
+    description: 'Kelola nama toko, cabang, status aktif, & produk per toko.',
+  },
+  {
+    key: 'productManagement',
+    label: 'Product Management',
+    description: 'Atur produk per cabang, promosi event, & recipe F&B.',
   },
   {
     key: 'staffManagement',
@@ -633,6 +716,11 @@ export const ROLE_ACCESS_ITEMS: ReadonlyArray<{
     key: 'templateReport',
     label: 'Template Report',
     description: 'Atur template laporan mingguan, bulanan, & tanda tangan.',
+  },
+  {
+    key: 'receiptSettings',
+    label: 'Receipt Settings',
+    description: 'Atur layout struk thermal, pajak, catatan footer, & cetak.',
   },
   {
     key: 'themes',
@@ -652,8 +740,10 @@ export const FULL_OWNER_PERMISSIONS: RolePermissionSet = {
   inventory: true,
   report: true,
   storeManagement: true,
+  productManagement: true,
   staffManagement: true,
   templateReport: true,
+  receiptSettings: true,
   themes: true,
   backupRestore: true,
 };
@@ -665,8 +755,10 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     inventory: true,
     report: true,
     storeManagement: true,
+    productManagement: true,
     staffManagement: true,
     templateReport: true,
+    receiptSettings: true,
     themes: true,
     backupRestore: false,
   },
@@ -676,8 +768,10 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     inventory: true,
     report: true,
     storeManagement: false,
+    productManagement: true,
     staffManagement: false,
     templateReport: true,
+    receiptSettings: true,
     themes: true,
     backupRestore: false,
   },
@@ -687,8 +781,10 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     inventory: false,
     report: true,
     storeManagement: false,
+    productManagement: false,
     staffManagement: false,
     templateReport: false,
+    receiptSettings: false,
     themes: true,
     backupRestore: false,
   },
@@ -710,6 +806,7 @@ export interface MerchantBranch {
   name: string;
   address?: string;
   isActive?: boolean;
+  disabledProductIds?: string[];
   createdAt: string;
 }
 
@@ -718,8 +815,95 @@ export interface MerchantAccount {
   name: string;
   code: string;
   isActive?: boolean;
+  disabledProductIds?: string[];
   branches: MerchantBranch[];
   createdAt: string;
+}
+
+export function isProductSoldInBranch(
+  productId: string,
+  merchant: MerchantAccount | null | undefined,
+  branchId?: string,
+): boolean {
+  if (!merchant) return true;
+  if (!branchId) {
+    if (merchant.disabledProductIds?.includes(productId)) return false;
+    if (merchant.branches.length === 0) return true;
+    return merchant.branches.some(
+      (b) => !(b.disabledProductIds?.includes(productId) ?? false),
+    );
+  }
+  const branch = merchant.branches.find((b) => b.id === branchId);
+  if (!branch) {
+    return !(merchant.disabledProductIds?.includes(productId) ?? false);
+  }
+  return !(branch.disabledProductIds?.includes(productId) ?? false);
+}
+
+export function setProductAvailabilityForScope(
+  merchants: MerchantAccount[],
+  targetMerchantId: string | null,
+  targetBranchId: string | null,
+  productIds: string[],
+  sold: boolean,
+): MerchantAccount[] {
+  const idSet = new Set(productIds);
+  if (idSet.size === 0) return merchants;
+
+  const updateIdList = (existing: string[] | undefined): string[] => {
+    const next = new Set(existing ?? []);
+    if (sold) {
+      for (const id of idSet) next.delete(id);
+    } else {
+      for (const id of idSet) next.add(id);
+    }
+    return Array.from(next);
+  };
+
+  return merchants.map((merchant) => {
+    if (targetMerchantId && merchant.id !== targetMerchantId) {
+      return merchant;
+    }
+
+    // Whole merchant (all branches) update
+    if (!targetBranchId) {
+      return {
+        ...merchant,
+        disabledProductIds: updateIdList(merchant.disabledProductIds),
+        branches: merchant.branches.map((branch) => ({
+          ...branch,
+          disabledProductIds: updateIdList(branch.disabledProductIds),
+        })),
+      };
+    }
+
+    // Specific branch update within merchant
+    const nextBranches = merchant.branches.map((branch) =>
+      branch.id === targetBranchId
+        ? {...branch, disabledProductIds: updateIdList(branch.disabledProductIds)}
+        : branch,
+    );
+
+    const nextMerchantDisabled = new Set(merchant.disabledProductIds ?? []);
+    for (const id of idSet) {
+      if (sold) {
+        nextMerchantDisabled.delete(id);
+      } else if (
+        nextBranches.length > 0 &&
+        nextBranches.every((b) => b.disabledProductIds?.includes(id))
+      ) {
+        nextMerchantDisabled.add(id);
+      } else {
+        nextMerchantDisabled.delete(id);
+      }
+    }
+
+    return {
+      ...merchant,
+      disabledProductIds: Array.from(nextMerchantDisabled),
+      branches: nextBranches,
+    };
+  });
 }
 
 export interface RememberedLoginContext {
@@ -773,6 +957,267 @@ export const STAFF_ROLE_OPTIONS: ReadonlyArray<{
   },
 ];
 
+export type PromotionScheduleMode = 'event' | 'date-range';
+export type PromotionDiscountType = 'percent' | 'fixed';
+export type PromotionTargetType = 'all' | 'products' | 'categories';
+export type PromotionLiveStatus = 'active' | 'scheduled' | 'expired' | 'inactive';
+
+export const PRESET_PROMO_EVENTS: ReadonlyArray<{
+  id: string;
+  label: string;
+}> = [
+  {id: 'custom', label: 'Event Kustom (Tentukan Sendiri)'},
+  {id: 'ramadan', label: 'Promo Ramadan'},
+  {id: 'lebaran', label: 'Lebaran / Idul Fitri'},
+  {id: 'natal-tahun-baru', label: 'Natal & Tahun Baru'},
+  {id: 'payday', label: 'Payday / Gajian'},
+  {id: 'weekend', label: 'Weekend Deals'},
+  {id: 'grand-opening', label: 'Grand Opening'},
+  {id: 'anniversary', label: 'Anniversary Toko'},
+];
+
+export interface ProductPromotion {
+  id: string;
+  name: string;
+  scheduleMode: PromotionScheduleMode;
+  eventPresetId?: string;
+  eventName?: string;
+  startDate: string;
+  endDate: string;
+  startTime?: string;
+  endTime?: string;
+  discountType: PromotionDiscountType;
+  discountValue: number;
+  targetType: PromotionTargetType;
+  targetProductIds: string[];
+  targetCategoryIds: string[];
+  merchantId: string;
+  branchId: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+function toLocalDateStr(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function toLocalTimeStr(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function getPromotionStatus(
+  promo: ProductPromotion,
+  now: Date = new Date(),
+): PromotionLiveStatus {
+  if (!promo.isActive) return 'inactive';
+  const todayStr = toLocalDateStr(now);
+  if (promo.startDate && todayStr < promo.startDate) return 'scheduled';
+  if (promo.endDate && todayStr > promo.endDate) return 'expired';
+  const nowTime = toLocalTimeStr(now);
+  if (
+    promo.startTime &&
+    (!promo.startDate || todayStr === promo.startDate) &&
+    nowTime < promo.startTime
+  ) {
+    return 'scheduled';
+  }
+  if (
+    promo.endTime &&
+    (!promo.endDate || todayStr === promo.endDate) &&
+    nowTime > promo.endTime
+  ) {
+    return 'expired';
+  }
+  return 'active';
+}
+
+export function isPromotionActiveForContext(
+  promo: ProductPromotion,
+  product: Pick<ProductItem, 'id' | 'categoryId'>,
+  merchantId: string,
+  branchId: string,
+  now: Date = new Date(),
+): boolean {
+  if (getPromotionStatus(promo, now) !== 'active') return false;
+  if (promo.merchantId !== 'all' && promo.merchantId !== merchantId) {
+    return false;
+  }
+  if (
+    promo.merchantId !== 'all' &&
+    promo.branchId !== 'all' &&
+    branchId !== '' &&
+    promo.branchId !== branchId
+  ) {
+    return false;
+  }
+  if (promo.targetType === 'products') {
+    return promo.targetProductIds.includes(product.id);
+  }
+  if (promo.targetType === 'categories') {
+    return promo.targetCategoryIds.includes(product.categoryId);
+  }
+  return true;
+}
+
+export function resolveProductPromoPrice(
+  product: Pick<ProductItem, 'id' | 'categoryId' | 'price'>,
+  promotions: ReadonlyArray<ProductPromotion>,
+  merchantId: string,
+  branchId: string,
+  now: Date = new Date(),
+): {
+  originalPrice: number;
+  finalPrice: number;
+  discountAmount: number;
+  appliedPromo: ProductPromotion | null;
+} {
+  const originalPrice = Math.max(0, product.price);
+  let bestFinal = originalPrice;
+  let bestPromo: ProductPromotion | null = null;
+
+  for (const promo of promotions) {
+    if (!isPromotionActiveForContext(promo, product, merchantId, branchId, now)) {
+      continue;
+    }
+    const rawDiscount =
+      promo.discountType === 'percent'
+        ? Math.round((originalPrice * Math.min(100, Math.max(0, promo.discountValue))) / 100)
+        : Math.max(0, promo.discountValue);
+    const candidatePrice = Math.max(0, originalPrice - rawDiscount);
+    if (candidatePrice < bestFinal) {
+      bestFinal = candidatePrice;
+      bestPromo = promo;
+    }
+  }
+
+  return {
+    originalPrice,
+    finalPrice: bestFinal,
+    discountAmount: Math.max(0, originalPrice - bestFinal),
+    appliedPromo: bestPromo,
+  };
+}
+
+export interface RecipeIngredient {
+  id: string;
+  ingredientProductId: string;
+  qty: number;
+  unit: ProductMeasurementUnit;
+}
+
+export interface ProductRecipe {
+  id: string;
+  targetProductId: string;
+  name: string;
+  yieldQty: number;
+  ingredients: RecipeIngredient[];
+  notes: string;
+  autoDeductStock: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function calculateRecipeIngredientCost(
+  ingredient: RecipeIngredient,
+  productMap: Map<string, ProductItem>,
+): number {
+  const source = productMap.get(ingredient.ingredientProductId);
+  if (!source || source.price <= 0 || ingredient.qty <= 0) return 0;
+  const sourceUnit = source.unitType ?? 'pcs';
+  const convertedQty = convertMeasurementUnit(
+    ingredient.qty,
+    ingredient.unit,
+    sourceUnit,
+  );
+  return Math.round(convertedQty * source.price);
+}
+
+export function calculateRecipeTotalCost(
+  recipe: ProductRecipe,
+  productMap: Map<string, ProductItem>,
+): {totalCost: number; costPerPortion: number} {
+  const totalCost = recipe.ingredients.reduce(
+    (sum, item) => sum + calculateRecipeIngredientCost(item, productMap),
+    0,
+  );
+  const safeYield = Math.max(1, recipe.yieldQty || 1);
+  return {
+    totalCost,
+    costPerPortion: Math.round(totalCost / safeYield),
+  };
+}
+
+export type ReceiptPaperWidth = '58mm' | '80mm';
+export type ThermalConnectionType = 'system' | 'bluetooth' | 'usb-serial';
+export type SerialBaudRateOption = 9600 | 19200 | 38400 | 115200;
+
+export interface ReceiptSettings {
+  connectionType: ThermalConnectionType;
+  printerName: string;
+  serialBaudRate: SerialBaudRateOption;
+  autoCutPaper: boolean;
+  openCashDrawer: boolean;
+  paperWidth: ReceiptPaperWidth;
+  showLogo: boolean;
+  headerTitle: string;
+  headerSubtitle: string;
+  showAddress: boolean;
+  showCashierName: boolean;
+  showBranchName: boolean;
+  showOrderNumber: boolean;
+  showDateTime: boolean;
+  showItemUnitPrice: boolean;
+  showPromoDiscount: boolean;
+  showTaxLine: boolean;
+  taxLabel: string;
+  taxPercent: number;
+  showServiceCharge: boolean;
+  serviceChargePercent: number;
+  showPaymentDetails: boolean;
+  footerMessage: string;
+  secondaryFooterNote: string;
+  autoPrintOnCheckout: boolean;
+  enableCopies: boolean;
+  copies: number;
+}
+
+export const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
+  connectionType: 'system',
+  printerName: '',
+  serialBaudRate: 9600,
+  autoCutPaper: true,
+  openCashDrawer: false,
+  paperWidth: '80mm',
+  showLogo: true,
+  headerTitle: '',
+  headerSubtitle: 'Struk Penjualan Resmi',
+  showAddress: true,
+  showCashierName: true,
+  showBranchName: true,
+  showOrderNumber: true,
+  showDateTime: true,
+  showItemUnitPrice: true,
+  showPromoDiscount: true,
+  showTaxLine: false,
+  taxLabel: 'Pajak (PPN)',
+  taxPercent: 11,
+  showServiceCharge: false,
+  serviceChargePercent: 5,
+  showPaymentDetails: true,
+  footerMessage: 'Terima kasih atas kunjungan Anda!',
+  secondaryFooterNote:
+    'Barang yang sudah dibeli tidak dapat ditukar atau dikembalikan.',
+  autoPrintOnCheckout: false,
+  enableCopies: true,
+  copies: 1,
+};
+
 export interface EposBackupData {
   categories: CategoryItem[];
   products: ProductItem[];
@@ -788,6 +1233,9 @@ export interface EposBackupData {
   activeMerchantId?: string;
   activeBranchId?: string;
   rolePermissions?: RolePermissionsMap;
+  promotions?: ProductPromotion[];
+  recipes?: ProductRecipe[];
+  receiptSettings?: ReceiptSettings;
 }
 
 export interface EposBackupFile {
@@ -878,6 +1326,9 @@ export const ACTIVE_MERCHANT_ID_STORAGE_KEY = 'epos_active_merchant_id_v1';
 export const ACTIVE_BRANCH_ID_STORAGE_KEY = 'epos_active_branch_id_v1';
 export const REMEMBERED_LOGIN_STORAGE_KEY = 'epos_remembered_login_v1';
 export const ROLE_PERMISSIONS_STORAGE_KEY = 'epos_role_permissions_v1';
+export const PROMOTIONS_STORAGE_KEY = 'epos_product_promotions_v1';
+export const RECIPES_STORAGE_KEY = 'epos_product_recipes_v1';
+export const RECEIPT_SETTINGS_STORAGE_KEY = 'epos_receipt_settings_v1';
 export const DEFAULT_MERCHANT_ID = 'merchant-default-1';
 export const DEFAULT_BRANCH_ID = 'branch-pusat-1';
 export const LAST_BACKUP_AT_STORAGE_KEY = 'epos_last_backup_at';
@@ -1761,6 +2212,10 @@ export function normalizePdfExportSettings(
     const merged = {...base, ...(incoming ?? {})};
     return {
       ...merged,
+      cityOrLocation:
+        typeof incoming?.cityOrLocation === 'string'
+          ? incoming.cityOrLocation
+          : (base.cityOrLocation ?? ''),
       showTitle:
         incoming?.showTitle !== undefined ? Boolean(incoming.showTitle) : true,
       nameSource:
@@ -1827,6 +2282,8 @@ export function normalizePdfExportSettings(
   return {
     ...DEFAULT_PDF_SETTINGS,
     ...parsed,
+    exportFileName:
+      typeof parsed.exportFileName === 'string' ? parsed.exportFileName : '',
     showSignature: true,
     showFooter:
       parsed.showFooter !== undefined ? Boolean(parsed.showFooter) : true,
@@ -1840,6 +2297,43 @@ export function normalizePdfExportSettings(
     selectedMonthlyTemplateId: monthly.selectedId,
     monthlyTemplate: monthly.active,
   };
+}
+
+export interface ExportFileNameTokens {
+  jenis: string;
+  periode: string;
+  tanggal: string;
+  toko: string;
+  kategori: string;
+}
+
+function sanitizeExportFileSegment(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^[-.\s]+|[-.\s]+$/g, '');
+}
+
+export function resolveExportFileName(
+  pattern: string | undefined,
+  fallbackBase: string,
+  extension: 'pdf' | 'csv',
+  tokens: ExportFileNameTokens,
+): string {
+  const rawPattern = (pattern ?? '').trim();
+  if (!rawPattern) {
+    return `${fallbackBase}.${extension}`;
+  }
+  const replaced = rawPattern
+    .replace(/\{jenis\}/gi, tokens.jenis)
+    .replace(/\{periode\}/gi, tokens.periode)
+    .replace(/\{tanggal\}/gi, tokens.tanggal)
+    .replace(/\{toko\}/gi, tokens.toko || 'E-POS')
+    .replace(/\{kategori\}/gi, tokens.kategori || 'Semua Kategori');
+  const withoutExt = replaced.replace(/\.(pdf|csv|xlsx?)$/i, '');
+  const sanitized = sanitizeExportFileSegment(withoutExt);
+  return `${sanitized || fallbackBase}.${extension}`;
 }
 
 export interface EffectiveReportConfig {
@@ -2130,6 +2624,11 @@ function normalizeMerchants(
                   : `Cabang ${bIdx + 1}`,
               address: typeof b.address === 'string' ? b.address : undefined,
               isActive: b.isActive !== false,
+              disabledProductIds: Array.isArray(b.disabledProductIds)
+                ? b.disabledProductIds.filter(
+                    (pid): pid is string => typeof pid === 'string',
+                  )
+                : [],
               createdAt:
                 typeof b.createdAt === 'string'
                   ? b.createdAt
@@ -2151,6 +2650,11 @@ function normalizeMerchants(
                 ? item.code.trim().toUpperCase()
                 : `MRC-${String(idx + 1).padStart(3, '0')}`,
             isActive: item.isActive !== false,
+            disabledProductIds: Array.isArray(item.disabledProductIds)
+              ? item.disabledProductIds.filter(
+                  (pid): pid is string => typeof pid === 'string',
+                )
+              : [],
             branches:
               branches.length > 0
                 ? branches
@@ -2159,6 +2663,7 @@ function normalizeMerchants(
                       id: `branch-${idx + 1}-1`,
                       name: 'Cabang Pusat',
                       isActive: true,
+                      disabledProductIds: [],
                       createdAt: new Date().toISOString(),
                     },
                   ],
@@ -2201,6 +2706,10 @@ function normalizeRolePermissions(raw: unknown): RolePermissionsMap {
         typeof incoming.storeManagement === 'boolean'
           ? incoming.storeManagement
           : defaults.storeManagement,
+      productManagement:
+        typeof incoming.productManagement === 'boolean'
+          ? incoming.productManagement
+          : defaults.productManagement,
       staffManagement:
         typeof incoming.staffManagement === 'boolean'
           ? incoming.staffManagement
@@ -2209,6 +2718,10 @@ function normalizeRolePermissions(raw: unknown): RolePermissionsMap {
         typeof incoming.templateReport === 'boolean'
           ? incoming.templateReport
           : defaults.templateReport,
+      receiptSettings:
+        typeof incoming.receiptSettings === 'boolean'
+          ? incoming.receiptSettings
+          : defaults.receiptSettings,
       themes:
         typeof incoming.themes === 'boolean' ? incoming.themes : defaults.themes,
       backupRestore:
@@ -2223,6 +2736,237 @@ function normalizeRolePermissions(raw: unknown): RolePermissionsMap {
     admin: normalizeRoleSet('admin'),
     kasir: normalizeRoleSet('kasir'),
   };
+}
+
+function normalizePromotions(raw: unknown): ProductPromotion[] {
+  if (!Array.isArray(raw)) return [];
+  const validModes: PromotionScheduleMode[] = ['event', 'date-range'];
+  const validDiscounts: PromotionDiscountType[] = ['percent', 'fixed'];
+  const validTargets: PromotionTargetType[] = ['all', 'products', 'categories'];
+  return raw
+    .filter((item): item is Partial<ProductPromotion> =>
+      Boolean(item && typeof item === 'object' && 'name' in item),
+    )
+    .map((item, idx) => ({
+      id:
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id
+          : `promo-${idx + 1}`,
+      name:
+        typeof item.name === 'string' && item.name.trim()
+          ? item.name.trim()
+          : `Promo ${idx + 1}`,
+      scheduleMode: validModes.includes(item.scheduleMode as PromotionScheduleMode)
+        ? (item.scheduleMode as PromotionScheduleMode)
+        : 'date-range',
+      eventPresetId:
+        typeof item.eventPresetId === 'string' ? item.eventPresetId : undefined,
+      eventName: typeof item.eventName === 'string' ? item.eventName : undefined,
+      startDate: typeof item.startDate === 'string' ? item.startDate : '',
+      endDate: typeof item.endDate === 'string' ? item.endDate : '',
+      startTime: typeof item.startTime === 'string' ? item.startTime : undefined,
+      endTime: typeof item.endTime === 'string' ? item.endTime : undefined,
+      discountType: validDiscounts.includes(
+        item.discountType as PromotionDiscountType,
+      )
+        ? (item.discountType as PromotionDiscountType)
+        : 'percent',
+      discountValue:
+        typeof item.discountValue === 'number' && Number.isFinite(item.discountValue)
+          ? Math.max(0, item.discountValue)
+          : 0,
+      targetType: validTargets.includes(item.targetType as PromotionTargetType)
+        ? (item.targetType as PromotionTargetType)
+        : 'all',
+      targetProductIds: Array.isArray(item.targetProductIds)
+        ? item.targetProductIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      targetCategoryIds: Array.isArray(item.targetCategoryIds)
+        ? item.targetCategoryIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      merchantId:
+        typeof item.merchantId === 'string' && item.merchantId
+          ? item.merchantId
+          : 'all',
+      branchId:
+        typeof item.branchId === 'string' && item.branchId
+          ? item.branchId
+          : 'all',
+      isActive: item.isActive !== false,
+      createdAt:
+        typeof item.createdAt === 'string'
+          ? item.createdAt
+          : new Date().toISOString(),
+    }));
+}
+
+function loadInitialPromotions(): ProductPromotion[] {
+  try {
+    const raw = localStorage.getItem(PROMOTIONS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizePromotions(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+function normalizeRecipes(raw: unknown): ProductRecipe[] {
+  if (!Array.isArray(raw)) return [];
+  const validUnits: ProductMeasurementUnit[] = ['pcs', 'gram', 'kg', 'ml', 'liter'];
+  return raw
+    .filter((item): item is Partial<ProductRecipe> =>
+      Boolean(item && typeof item === 'object' && 'targetProductId' in item),
+    )
+    .map((item, idx) => ({
+      id:
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id
+          : `recipe-${idx + 1}`,
+      targetProductId:
+        typeof item.targetProductId === 'string' ? item.targetProductId : '',
+      name:
+        typeof item.name === 'string' && item.name.trim()
+          ? item.name.trim()
+          : `Resep ${idx + 1}`,
+      yieldQty:
+        typeof item.yieldQty === 'number' && Number.isFinite(item.yieldQty)
+          ? Math.max(1, item.yieldQty)
+          : 1,
+      ingredients: Array.isArray(item.ingredients)
+        ? item.ingredients
+            .filter((ing): ing is RecipeIngredient =>
+              Boolean(ing && typeof ing === 'object' && 'ingredientProductId' in ing),
+            )
+            .map((ing, iIdx) => ({
+              id:
+                typeof ing.id === 'string' && ing.id.trim()
+                  ? ing.id
+                  : `ing-${idx + 1}-${iIdx + 1}`,
+              ingredientProductId:
+                typeof ing.ingredientProductId === 'string'
+                  ? ing.ingredientProductId
+                  : '',
+              qty:
+                typeof ing.qty === 'number' && Number.isFinite(ing.qty)
+                  ? Math.max(0, ing.qty)
+                  : 0,
+              unit: validUnits.includes(ing.unit as ProductMeasurementUnit)
+                ? (ing.unit as ProductMeasurementUnit)
+                : 'gram',
+            }))
+        : [],
+      notes: typeof item.notes === 'string' ? item.notes : '',
+      autoDeductStock: Boolean(item.autoDeductStock),
+      isActive: item.isActive !== false,
+      createdAt:
+        typeof item.createdAt === 'string'
+          ? item.createdAt
+          : new Date().toISOString(),
+      updatedAt:
+        typeof item.updatedAt === 'string'
+          ? item.updatedAt
+          : new Date().toISOString(),
+    }));
+}
+
+function loadInitialRecipes(): ProductRecipe[] {
+  try {
+    const raw = localStorage.getItem(RECIPES_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeRecipes(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function normalizeReceiptSettings(
+  raw: Partial<ReceiptSettings> | null | undefined,
+): ReceiptSettings {
+  if (!raw || typeof raw !== 'object') return DEFAULT_RECEIPT_SETTINGS;
+  const headerSubtitle =
+    raw.headerSubtitle === 'Official Sales Receipt'
+      ? DEFAULT_RECEIPT_SETTINGS.headerSubtitle
+      : (raw.headerSubtitle ?? DEFAULT_RECEIPT_SETTINGS.headerSubtitle);
+  const taxLabel =
+    raw.taxLabel === 'Tax (PPN)'
+      ? DEFAULT_RECEIPT_SETTINGS.taxLabel
+      : (raw.taxLabel ?? DEFAULT_RECEIPT_SETTINGS.taxLabel);
+  const footerMessage =
+    raw.footerMessage === 'Thank you for your purchase!'
+      ? DEFAULT_RECEIPT_SETTINGS.footerMessage
+      : (raw.footerMessage ?? DEFAULT_RECEIPT_SETTINGS.footerMessage);
+  const secondaryFooterNote =
+    raw.secondaryFooterNote ===
+    'Goods purchased cannot be returned unless defective.'
+      ? DEFAULT_RECEIPT_SETTINGS.secondaryFooterNote
+      : (raw.secondaryFooterNote ??
+        DEFAULT_RECEIPT_SETTINGS.secondaryFooterNote);
+  const validConnections: ThermalConnectionType[] = [
+    'system',
+    'bluetooth',
+    'usb-serial',
+  ];
+  const validBaudRates: SerialBaudRateOption[] = [9600, 19200, 38400, 115200];
+  return {
+    ...DEFAULT_RECEIPT_SETTINGS,
+    ...raw,
+    connectionType: validConnections.includes(
+      raw.connectionType as ThermalConnectionType,
+    )
+      ? (raw.connectionType as ThermalConnectionType)
+      : DEFAULT_RECEIPT_SETTINGS.connectionType,
+    printerName:
+      typeof raw.printerName === 'string'
+        ? raw.printerName
+        : DEFAULT_RECEIPT_SETTINGS.printerName,
+    serialBaudRate: validBaudRates.includes(
+      raw.serialBaudRate as SerialBaudRateOption,
+    )
+      ? (raw.serialBaudRate as SerialBaudRateOption)
+      : DEFAULT_RECEIPT_SETTINGS.serialBaudRate,
+    autoCutPaper:
+      typeof raw.autoCutPaper === 'boolean'
+        ? raw.autoCutPaper
+        : DEFAULT_RECEIPT_SETTINGS.autoCutPaper,
+    openCashDrawer:
+      typeof raw.openCashDrawer === 'boolean'
+        ? raw.openCashDrawer
+        : DEFAULT_RECEIPT_SETTINGS.openCashDrawer,
+    headerSubtitle,
+    taxLabel,
+    footerMessage,
+    secondaryFooterNote,
+    paperWidth: raw.paperWidth === '58mm' ? '58mm' : '80mm',
+    taxPercent:
+      typeof raw.taxPercent === 'number' && Number.isFinite(raw.taxPercent)
+        ? Math.min(100, Math.max(0, raw.taxPercent))
+        : DEFAULT_RECEIPT_SETTINGS.taxPercent,
+    serviceChargePercent:
+      typeof raw.serviceChargePercent === 'number' &&
+      Number.isFinite(raw.serviceChargePercent)
+        ? Math.min(100, Math.max(0, raw.serviceChargePercent))
+        : DEFAULT_RECEIPT_SETTINGS.serviceChargePercent,
+    enableCopies:
+      typeof raw.enableCopies === 'boolean'
+        ? raw.enableCopies
+        : DEFAULT_RECEIPT_SETTINGS.enableCopies,
+    copies:
+      typeof raw.copies === 'number' && Number.isFinite(raw.copies)
+        ? Math.min(5, Math.max(1, Math.round(raw.copies)))
+        : 1,
+  };
+}
+
+function loadInitialReceiptSettings(): ReceiptSettings {
+  try {
+    const raw = localStorage.getItem(RECEIPT_SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_RECEIPT_SETTINGS;
+    return normalizeReceiptSettings(
+      JSON.parse(raw) as Partial<ReceiptSettings>,
+    );
+  } catch {
+    return DEFAULT_RECEIPT_SETTINGS;
+  }
 }
 
 function loadInitialRolePermissions(): RolePermissionsMap {
@@ -2572,6 +3316,11 @@ export function parseEposBackupFile(rawText: string): {
     activeMerchant.branches[0];
 
   const rolePermissions = normalizeRolePermissions(payload.rolePermissions);
+  const promotions = normalizePromotions(payload.promotions);
+  const recipes = normalizeRecipes(payload.recipes);
+  const receiptSettings = normalizeReceiptSettings(
+    payload.receiptSettings as Partial<ReceiptSettings> | undefined,
+  );
 
   return {
     exportedAt:
@@ -2596,6 +3345,9 @@ export function parseEposBackupFile(rawText: string): {
           ? ''
           : (activeBranch?.id ?? DEFAULT_BRANCH_ID),
       rolePermissions,
+      promotions,
+      recipes,
+      receiptSettings,
     },
   };
 }
@@ -2645,6 +3397,13 @@ export function useMasterStore() {
     useState<RememberedLoginContext | null>(loadInitialRememberedLogin);
   const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(
     loadInitialRolePermissions,
+  );
+  const [promotions, setPromotions] = useState<ProductPromotion[]>(
+    loadInitialPromotions,
+  );
+  const [recipes, setRecipes] = useState<ProductRecipe[]>(loadInitialRecipes);
+  const [receiptSettings, setReceiptSettings] = useState<ReceiptSettings>(
+    loadInitialReceiptSettings,
   );
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(
     loadInitialLastBackupAt,
@@ -2831,6 +3590,33 @@ export function useMasterStore() {
     }
   }, [rolePermissions]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(PROMOTIONS_STORAGE_KEY, JSON.stringify(promotions));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [promotions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RECIPES_STORAGE_KEY, JSON.stringify(recipes));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [recipes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        RECEIPT_SETTINGS_STORAGE_KEY,
+        JSON.stringify(receiptSettings),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [receiptSettings]);
+
   return {
     categories,
     setCategories,
@@ -2860,6 +3646,12 @@ export function useMasterStore() {
     setRememberedLogin,
     rolePermissions,
     setRolePermissions,
+    promotions,
+    setPromotions,
+    recipes,
+    setRecipes,
+    receiptSettings,
+    setReceiptSettings,
     lastBackupAt,
     setLastBackupAt,
     themeSettings,

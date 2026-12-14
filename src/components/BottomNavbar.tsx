@@ -12,6 +12,7 @@ import {
   IoLayers,
   IoLayersOutline,
 } from 'react-icons/io5';
+import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
 
 export type NavTabId =
   | 'master-data'
@@ -79,6 +80,7 @@ export default function BottomNavbar({
   allowedTabs,
   onTabChange,
 }: BottomNavbarProps) {
+  const [lang] = useAppLanguage();
   const visibleItems = allowedTabs
     ? NAV_ITEMS.filter((item) => allowedTabs.includes(item.id))
     : NAV_ITEMS;
@@ -86,13 +88,15 @@ export default function BottomNavbar({
 
   return (
     <nav
-      aria-label="Navigasi utama"
+      aria-label={pickLang(lang, 'Navigasi utama', 'Main navigation')}
       className="fixed bottom-0 inset-x-0 z-50 border-t border-line/10 bg-canvas/35 backdrop-blur-[10px] backdrop-saturate-150 pb-[max(0px,calc(env(safe-area-inset-bottom)-14px))]"
     >
       <div className={`mx-auto grid h-14 max-w-2xl ${gridClass} items-stretch`}>
         {visibleItems.map((item) => {
           const isActive = activeTab === item.id;
           const Icon = isActive ? item.activeIcon : item.icon;
+          const label =
+            item.id === 'settings' ? pickLang(lang, 'Lainnya', 'More') : item.label;
 
           return (
             <button
@@ -121,7 +125,7 @@ export default function BottomNavbar({
               )}
               <Icon className="h-[22px] w-[22px] shrink-0" aria-hidden="true" />
               <span className="max-w-full truncate text-[10px] sm:text-xs font-black leading-none tracking-tight whitespace-nowrap">
-                {item.label}
+                {label}
               </span>
             </button>
           );

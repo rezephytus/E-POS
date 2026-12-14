@@ -25,6 +25,7 @@ import {
   type ProductItem,
   type ProductTransaction,
 } from '../data/masterDataStore.ts';
+import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
 
 export type ReportPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly';
 export type ReportDetailTab = 'transaksi' | 'produk';
@@ -453,6 +454,7 @@ export function useReportData({
 }
 
 export function ReportExportButton({onOpenExport}: {onOpenExport: () => void}) {
+  const [lang] = useAppLanguage();
   return (
     <button
       type="button"
@@ -463,7 +465,7 @@ export function ReportExportButton({onOpenExport}: {onOpenExport: () => void}) {
         className="h-4 w-4 shrink-0 text-accent"
         aria-hidden="true"
       />
-      <span>Eksport</span>
+      <span>{pickLang(lang, 'Eksport', 'Export')}</span>
     </button>
   );
 }

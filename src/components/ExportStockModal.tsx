@@ -10,14 +10,15 @@ import {
   IoDownloadOutline,
   IoReorderThreeOutline,
 } from 'react-icons/io5';
-import type {
-  CategoryItem,
-  PaperSize,
-  PdfExportSettings,
-  PdfMarginSize,
-  PdfOrientation,
-  ProductItem,
-  ProductTransaction,
+import {
+  resolveExportFileName,
+  type CategoryItem,
+  type PaperSize,
+  type PdfExportSettings,
+  type PdfMarginSize,
+  type PdfOrientation,
+  type ProductItem,
+  type ProductTransaction,
 } from '../data/masterDataStore.ts';
 import type {ToastTone} from './ToastContainer.tsx';
 
@@ -441,6 +442,22 @@ export default function ExportStockModal({
   const selectedPaperOption =
     PAPER_SIZE_OPTIONS.find((p) => p.id === paperSize) ?? PAPER_SIZE_OPTIONS[0];
 
+  const getStockExportFileName = (extension: 'pdf' | 'csv') => {
+    const todayStr = toYmd(new Date());
+    return resolveExportFileName(
+      pdfSettings.exportFileName,
+      `epos-stock-report-${todayStr}`,
+      extension,
+      {
+        jenis: 'Laporan Stok',
+        periode: selectedStockLabel,
+        tanggal: todayStr,
+        toko: pdfSettings.storeName?.trim() || 'E-POS',
+        kategori: selectedCategoryName || 'Semua Kategori',
+      },
+    );
+  };
+
   const handleExportCsv = () => {
     const rows: string[] = [];
     rows.push(
@@ -514,7 +531,7 @@ export default function ExportStockModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `epos-stock-report-${toYmd(new Date())}.csv`;
+    a.download = getStockExportFileName('csv');
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -973,7 +990,7 @@ export default function ExportStockModal({
       doc.text(pdfSettings.footerNote, margin, pageHeight - margin);
     }
 
-    doc.save(`epos-stock-report-${toYmd(new Date())}.pdf`);
+    doc.save(getStockExportFileName('pdf'));
     onNotify('Stock Report PDF berhasil dieksport', 'success');
     onClose();
   };

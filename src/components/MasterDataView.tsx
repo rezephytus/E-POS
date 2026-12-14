@@ -25,10 +25,14 @@ import {
 } from 'react-icons/io5';
 import {
   CATEGORY_BADGE_PALETTE,
+  PRODUCT_MEASUREMENT_UNITS,
   UNASSIGNED_BADGE_CLASS,
   generateInvoiceCode,
+  getProductUnitShortLabel,
+  isFnbMeasurementUnit,
   type CategoryItem,
   type ProductItem,
+  type ProductMeasurementUnit,
   type ProductTransaction,
   type TransactionFilter,
 } from '../data/masterDataStore.ts';
@@ -36,6 +40,7 @@ import ProductTransactionHistoryPage from './ProductTransactionHistoryPage.tsx';
 import type {ConfirmDialogState} from './ConfirmDialog.tsx';
 import type {ToastTone} from './ToastContainer.tsx';
 import {useHardwareBack} from '../utils/hardwareBack.ts';
+import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
 
 export type MasterTab = 'produk' | 'kategori';
 
@@ -88,6 +93,7 @@ export function MasterDataTabs({
   sortBy,
   onSortChange,
 }: MasterDataTabsProps) {
+  const [lang] = useAppLanguage();
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [sortMenuRect, setSortMenuRect] = useState<{
     top: number;
@@ -172,7 +178,7 @@ export function MasterDataTabs({
               aria-hidden="true"
             />
           )}
-          <span>Produk</span>
+          <span>{pickLang(lang, 'Produk', 'Products')}</span>
           {subTab === 'produk' && (
             <motion.span
               layoutId="master-data-tab-indicator"
@@ -199,7 +205,7 @@ export function MasterDataTabs({
           ) : (
             <IoBookOutline className="h-4 w-4 shrink-0" aria-hidden="true" />
           )}
-          <span>Kategori</span>
+          <span>{pickLang(lang, 'Kategori', 'Categories')}</span>
           {subTab === 'kategori' && (
             <motion.span
               layoutId="master-data-tab-indicator"
@@ -224,10 +230,14 @@ export function MasterDataTabs({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={
-                subTab === 'produk' ? 'Cari produk...' : 'Cari kategori...'
+                subTab === 'produk'
+                  ? pickLang(lang, 'Cari produk...', 'Search products...')
+                  : pickLang(lang, 'Cari kategori...', 'Search categories...')
               }
               aria-label={
-                subTab === 'produk' ? 'Cari produk' : 'Cari kategori'
+                subTab === 'produk'
+                  ? pickLang(lang, 'Cari produk', 'Search products')
+                  : pickLang(lang, 'Cari kategori', 'Search categories')
               }
               className="h-10 w-full rounded-xl border border-line/15 bg-canvas/55 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             />
@@ -235,7 +245,7 @@ export function MasterDataTabs({
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
-                aria-label="Hapus pencarian"
+                aria-label={pickLang(lang, 'Hapus pencarian', 'Clear search')}
                 className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-line/[0.08] hover:text-ink"
               >
                 <IoClose className="h-4 w-4" aria-hidden="true" />
@@ -393,6 +403,7 @@ export default function MasterDataView({
   );
   const [prodName, setProdName] = useState('');
   const [prodCategoryId, setProdCategoryId] = useState('');
+  const [prodUnitType, setProdUnitType] = useState<ProductMeasurementUnit>('pcs');
   const [prodPrice, setProdPrice] = useState('');
   const [prodStock, setProdStock] = useState('');
   const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
@@ -604,6 +615,7 @@ export default function MasterDataView({
     setEditingProduct(null);
     setProdName('');
     setProdCategoryId(defaultCategoryId ?? categories[0]?.id ?? '');
+    setProdUnitType('pcs');
     setProdPrice('');
     setProdStock('0');
     setCategoryDropdownOpen(false);
@@ -614,6 +626,7 @@ export default function MasterDataView({
     setEditingProduct(product);
     setProdName(product.name);
     setProdCategoryId(product.categoryId);
+    setProdUnitType(product.unitType ?? 'pcs');
     setProdPrice(product.price > 0 ? String(product.price) : '');
     setProdStock(String(product.stock));
     setCategoryDropdownOpen(false);
@@ -668,6 +681,7 @@ export default function MasterDataView({
             ...item,
             name: trimmedName,
             categoryId: prodCategoryId,
+            unitType: prodUnitType,
             price: parsedPrice,
             ...(nextHistory ? {priceHistory: nextHistory} : {}),
           };
@@ -675,7 +689,13 @@ export default function MasterDataView({
       );
       onNotify(`Produk "${trimmedName}" diperbarui`, 'success');
     } else {
-      const parsedStock = Math.max(0, Math.floor(Number(prodStock) || 0));
+      const rawStock = Number(prodStock) || 0;
+      const parsedStock = Math.max(
+        0,
+        isFnbMeasurementUnit(prodUnitType)
+          ? Math.round(rawStock * 100) / 100
+          : Math.floor(rawStock),
+      );
       const nowIso = new Date().toISOString();
       const newProductId = crypto.randomUUID();
 
@@ -683,6 +703,7 @@ export default function MasterDataView({
         id: newProductId,
         name: trimmedName,
         categoryId: prodCategoryId,
+        unitType: prodUnitType,
         price: parsedPrice,
         stock: parsedStock,
         isActive: true,
@@ -873,13 +894,18 @@ export default function MasterDataView({
                           <button
                             type="button"
                             onClick={() => openProductHistoryPage(product)}
-                            className={`flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-1 text-left transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                            className={`flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                               isActive ? 'opacity-100' : 'opacity-50'
                             }`}
                           >
                             <p className="min-w-0 flex-1 truncate text-sm font-semibold capitalize text-ink">
                               {product.name}
                             </p>
+                            {isFnbMeasurementUnit(product.unitType) && (
+                              <span className="inline-flex shrink-0 items-center rounded-md border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-bold text-accent">
+                                {getProductUnitShortLabel(product.unitType)} · F&amp;B
+                              </span>
+                            )}
                             <span
                               className={`inline-flex shrink-0 items-center rounded-md px-2 py-1 text-[11px] font-semibold capitalize leading-none whitespace-nowrap ${badgeColorClass}`}
                             >
@@ -1084,12 +1110,12 @@ export default function MasterDataView({
                                         key={product.id}
                                         className="flex items-center justify-between gap-2 rounded-xl bg-accent/[0.07] px-2 py-1.5 transition-colors hover:bg-accent/[0.12]"
                                       >
-                                        <button
+                                         <button
                                           type="button"
                                           onClick={() =>
                                             openProductHistoryPage(product)
                                           }
-                                          className={`flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center rounded-lg px-2 py-1 text-left transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                                          className={`flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-left transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                                             isActive
                                               ? 'opacity-100'
                                               : 'opacity-50'
@@ -1098,6 +1124,11 @@ export default function MasterDataView({
                                           <span className="min-w-0 flex-1 truncate text-sm font-semibold capitalize text-ink">
                                             {product.name}
                                           </span>
+                                          {isFnbMeasurementUnit(product.unitType) && (
+                                            <span className="inline-flex shrink-0 items-center rounded-md border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-bold text-accent">
+                                              {getProductUnitShortLabel(product.unitType)} · F&amp;B
+                                            </span>
+                                          )}
                                         </button>
 
                                         <div className="flex shrink-0 items-center gap-0.5">
@@ -1343,13 +1374,54 @@ export default function MasterDataView({
                   </AnimatePresence>
                 </div>
 
+                <div>
+                  <span className="mb-1.5 block text-xs font-medium text-ink-3">
+                    Opsi Hitungan / Satuan (Trigger F&amp;B)
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {PRODUCT_MEASUREMENT_UNITS.map((unitOpt) => {
+                      const selected = prodUnitType === unitOpt.id;
+                      return (
+                        <button
+                          key={unitOpt.id}
+                          type="button"
+                          onClick={() => setProdUnitType(unitOpt.id)}
+                          className={`flex min-h-[38px] cursor-pointer flex-col items-start justify-center rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                            selected
+                              ? 'border-accent bg-accent/15 text-accent'
+                              : 'border-line/15 bg-canvas/55 text-ink-2 hover:border-line/30'
+                          }`}
+                        >
+                          <span className="text-xs font-bold leading-tight">
+                            {unitOpt.label}
+                          </span>
+                          <span className="mt-0.5 text-[10px] leading-tight text-ink-muted">
+                            {unitOpt.isFnbTrigger ? 'Trigger F&B' : 'Non-F&B'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p
+                    className={`mt-2 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                      isFnbMeasurementUnit(prodUnitType)
+                        ? 'border-accent/35 bg-accent/[0.08] text-ink-2'
+                        : 'border-line/12 bg-canvas/45 text-ink-muted'
+                    }`}
+                  >
+                    {isFnbMeasurementUnit(prodUnitType)
+                      ? `Hitungan ${getProductUnitShortLabel(prodUnitType)} terdeteksi sebagai produk/bahan F&B dan akan mengaktifkan menu Recipe di Product Management.`
+                      : 'Hitungan Pcs adalah produk satuan standar (bukan gramasi/kiloan F&B).'}
+                  </p>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label
                       htmlFor="prod-price"
                       className="mb-1.5 block text-xs font-medium text-ink-3"
                     >
-                      Harga Jual (Rp)
+                      Harga / {getProductUnitShortLabel(prodUnitType)} (Rp)
                     </label>
                     <input
                       id="prod-price"
@@ -1367,12 +1439,13 @@ export default function MasterDataView({
                       htmlFor="prod-stock"
                       className="mb-1.5 block text-xs font-medium text-ink-3"
                     >
-                      Stok
+                      Stok ({getProductUnitShortLabel(prodUnitType)})
                     </label>
                     <input
                       id="prod-stock"
                       type="number"
                       min={0}
+                      step={isFnbMeasurementUnit(prodUnitType) ? 'any' : 1}
                       required
                       disabled={Boolean(editingProduct)}
                       value={prodStock}

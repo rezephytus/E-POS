@@ -47,6 +47,7 @@ import type {
   ToastTone,
 } from './ToastContainer.tsx';
 import {useHardwareBack} from '../utils/hardwareBack.ts';
+import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
 
 export type InventorySortOption =
   | 'az'
@@ -98,6 +99,7 @@ export function InventoryHeader({
   onToggleAllHistory,
   onOpenExport,
 }: InventoryHeaderProps) {
+  const [lang] = useAppLanguage();
   const [catMenuOpen, setCatMenuOpen] = useState(false);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [catMenuRect, setCatMenuRect] = useState<{
@@ -175,12 +177,12 @@ export function InventoryHeader({
   }, [catMenuOpen, sortMenuOpen]);
 
   const selectedCategoryLabel = useMemo(() => {
-    if (!selectedCategoryId) return 'Semua Kategori';
+    const allLabel = pickLang(lang, 'Semua Kategori', 'All Categories');
+    if (!selectedCategoryId) return allLabel;
     return (
-      categories.find((c) => c.id === selectedCategoryId)?.name ??
-      'Semua Kategori'
+      categories.find((c) => c.id === selectedCategoryId)?.name ?? allLabel
     );
-  }, [categories, selectedCategoryId]);
+  }, [categories, selectedCategoryId, lang]);
 
   const selectedSortLabel =
     SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label ?? 'A - Z';
@@ -198,15 +200,15 @@ export function InventoryHeader({
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari produk..."
-            aria-label="Cari produk"
+            placeholder={pickLang(lang, 'Cari produk...', 'Search products...')}
+            aria-label={pickLang(lang, 'Cari produk', 'Search products')}
             className="h-10 w-full rounded-xl border border-line/15 bg-surface/65 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              aria-label="Hapus pencarian"
+              aria-label={pickLang(lang, 'Hapus pencarian', 'Clear search')}
               className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-line/[0.08] hover:text-ink"
             >
               <IoClose className="h-4 w-4" aria-hidden="true" />
@@ -223,7 +225,7 @@ export function InventoryHeader({
             className="h-4 w-4 shrink-0 text-accent"
             aria-hidden="true"
           />
-          <span>Eksport</span>
+          <span>{pickLang(lang, 'Eksport', 'Export')}</span>
         </button>
 
         <button
@@ -237,7 +239,7 @@ export function InventoryHeader({
           }`}
         >
           <IoTimeOutline className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Riwayat</span>
+          <span>{pickLang(lang, 'Riwayat', 'History')}</span>
         </button>
       </div>
 

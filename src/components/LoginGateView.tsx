@@ -24,6 +24,7 @@ import {
   type StaffMember,
 } from '../data/masterDataStore.ts';
 import {useHardwareBack} from '../utils/hardwareBack.ts';
+import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
 
 type AuthView = 'welcome' | 'register' | 'login' | 'branch-select';
 type RegisterTab = 'merchant' | 'employee';
@@ -64,6 +65,7 @@ export default function LoginGateView({
   onRunLightningTransition,
   onNotify,
 }: LoginGateViewProps) {
+  const [lang] = useAppLanguage();
   const [authView, setAuthView] = useState<AuthView>('welcome');
   const [registerTab, setRegisterTab] = useState<RegisterTab>('merchant');
 
@@ -384,27 +386,51 @@ export default function LoginGateView({
 
   const headingTitle =
     authView === 'welcome'
-      ? 'Kasir Cepat, Bisnis Makin Rapi.'
+      ? pickLang(lang, 'Kasir Cepat, Bisnis Makin Rapi.', 'Fast Cashier, Smarter Business.')
       : authView === 'register'
-        ? 'Buat Akun'
+        ? pickLang(lang, 'Buat Akun', 'Create Account')
         : authView === 'branch-select'
           ? branchViewMerchant
-            ? 'Daftar Cabang / Toko'
-            : 'Status Penempatan'
-          : 'Masuk ke Akun';
+            ? pickLang(lang, 'Daftar Cabang / Toko', 'Store & Branch List')
+            : pickLang(lang, 'Status Penempatan', 'Assignment Status')
+          : pickLang(lang, 'Masuk ke Akun', 'Sign In');
 
   const headingSubtitle =
     authView === 'welcome'
-      ? 'Kelola penjualan, pantau stok barang, hingga cetak laporan usaha dalam satu genggaman.'
+      ? pickLang(
+          lang,
+          'Kelola penjualan, pantau stok barang, hingga cetak laporan usaha dalam satu genggaman.',
+          'Manage sales, track inventory, and export business reports in one place.',
+        )
       : authView === 'register'
-        ? 'Pilih jenis akun sesuai peran Anda di usaha toko.'
+        ? pickLang(
+            lang,
+            'Pilih jenis akun sesuai peran Anda di usaha toko.',
+            'Choose an account type matching your role in the store.',
+          )
         : authView === 'branch-select'
           ? branchViewMerchant
             ? branchSelectionMember?.role === 'owner'
-              ? `Kelola usaha dan cabang di ${branchViewMerchant.name}.`
-              : `Akses penempatan ${branchSelectionMember ? getRoleLabel(branchSelectionMember.role) : 'Staff'} di ${branchViewMerchant.name}.`
-            : 'Menunggu penempatan Merchant dan cabang dari Owner atau Manager.'
-          : 'Masukkan username dan kata sandi akun Anda untuk melanjutkan.';
+              ? pickLang(
+                  lang,
+                  `Kelola usaha dan cabang di ${branchViewMerchant.name}.`,
+                  `Manage business and branches at ${branchViewMerchant.name}.`,
+                )
+              : pickLang(
+                  lang,
+                  `Akses penempatan ${branchSelectionMember ? getRoleLabel(branchSelectionMember.role) : 'Staff'} di ${branchViewMerchant.name}.`,
+                  `Access ${branchSelectionMember ? getRoleLabel(branchSelectionMember.role) : 'Staff'} assignment at ${branchViewMerchant.name}.`,
+                )
+            : pickLang(
+                lang,
+                'Menunggu penempatan Merchant dan cabang dari Owner atau Manager.',
+                'Waiting for Merchant and branch assignment from Owner or Manager.',
+              )
+          : pickLang(
+              lang,
+              'Masukkan username dan kata sandi akun Anda untuk melanjutkan.',
+              'Enter your username and password to continue.',
+            );
 
   return (
     <div className="relative flex min-h-[100dvh] w-full flex-col overflow-x-hidden bg-canvas px-5 pt-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink antialiased sm:px-8 sm:py-10">
@@ -474,13 +500,13 @@ export default function LoginGateView({
               onClick={switchToRegisterView}
               className="min-h-[46px] w-full cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-on-accent transition-colors hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              Buat Akun
+              {pickLang(lang, 'Buat Akun', 'Create Account')}
             </button>
 
             <div className="relative flex items-center py-0.5">
               <div className="h-px flex-1 bg-line/15" />
               <span className="px-3 text-[11px] font-medium text-ink-muted">
-                atau
+                {pickLang(lang, 'atau', 'or')}
               </span>
               <div className="h-px flex-1 bg-line/15" />
             </div>
@@ -490,7 +516,7 @@ export default function LoginGateView({
               onClick={switchToLoginView}
               className="min-h-[46px] w-full cursor-pointer rounded-xl border border-line/20 bg-surface/65 px-4 py-2.5 text-sm font-bold text-ink backdrop-blur-[10px] transition-colors hover:border-accent/55 hover:bg-accent/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              Masuk
+              {pickLang(lang, 'Masuk', 'Sign In')}
             </button>
           </div>
         ) : authView === 'register' ? (

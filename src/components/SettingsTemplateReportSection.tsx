@@ -19,6 +19,7 @@ import {
 import {
   STAFF_ROLE_OPTIONS,
   SYSTEM_TEMPLATE_ID,
+  resolveExportFileName,
   type CategoryInheritanceMode,
   type CategoryItem,
   type CategoryReportOverride,
@@ -668,6 +669,49 @@ export default function SettingsTemplateReportSection({
   const activeRoleLabel =
     STAFF_ROLE_OPTIONS.find((r) => r.id === activeStaffMember?.role)?.label ??
     'Owner';
+
+  const previewFormattedDate = new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
+  const previewCity = activeSignatureConfig.cityOrLocation?.trim() ?? '';
+  const signatureDatePreview = previewCity
+    ? `${previewCity}, ${previewFormattedDate}`
+    : previewFormattedDate;
+
+  const todayYmd = (() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  })();
+  const exportFileNamePreview = resolveExportFileName(
+    draft.exportFileName,
+    `epos-laporan-harian-${todayYmd}`,
+    'pdf',
+    {
+      jenis: 'Laporan Harian',
+      periode: todayYmd,
+      tanggal: todayYmd,
+      toko: draft.storeName?.trim() || 'E-POS',
+      kategori: 'Semua Kategori',
+    },
+  );
+
+  const handleInsertFilenameToken = (token: string) => {
+    persistDraft((prev) => {
+      const current = prev.exportFileName ?? '';
+      const trimmedEnd = current.trimEnd();
+      const needsSeparator =
+        trimmedEnd.length > 0 && !/[-_\s]$/.test(trimmedEnd);
+      return {
+        ...prev,
+        exportFileName: `${trimmedEnd}${needsSeparator ? ' ' : ''}${token}`,
+      };
+    });
+  };
 
   const categoryActiveTemplate =
     catSlot === 'mingguan'
@@ -2076,10 +2120,58 @@ export default function SettingsTemplateReportSection({
                       false,
                     )
                   }
+                  onBlur={() => onSavePdfSettings(draft)}
                   placeholder="Masukkan nama"
                   className="h-10 w-full rounded-xl border border-line/15 bg-canvas px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
                 />
               )}
+            </div>
+
+            <div className="border-t border-line/10 pt-2.5">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="sig-city-location"
+                  className="text-[11px] font-medium text-ink-3"
+                >
+                  Lokasi Tanggal Tanda Tangan
+                </label>
+                {previewCity && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateActiveAccountSignature({cityOrLocation: ''}, true)
+                    }
+                    className="cursor-pointer text-[11px] font-semibold text-ink-muted transition-colors hover:text-accent"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+              <input
+                id="sig-city-location"
+                type="text"
+                value={activeSignatureConfig.cityOrLocation ?? ''}
+                onChange={(e) =>
+                  updateActiveAccountSignature(
+                    {cityOrLocation: e.target.value},
+                    false,
+                  )
+                }
+                onBlur={(e) =>
+                  updateActiveAccountSignature(
+                    {cityOrLocation: e.target.value},
+                    true,
+                  )
+                }
+                placeholder="Contoh: Tangerang (opsional)"
+                className="h-10 w-full rounded-xl border border-line/15 bg-canvas px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-ink-muted">
+                Pratinjau tanggal PDF:{' '}
+                <span className="font-medium text-ink-2">
+                  {signatureDatePreview}
+                </span>
+              </p>
             </div>
 
             <div className="border-t border-line/10 pt-2.5">
@@ -2234,6 +2326,69 @@ export default function SettingsTemplateReportSection({
                 />
               )}
             </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="pdf-export-filename"
+                className="text-xs font-medium text-ink-3"
+              >
+                Nama File Saat Eksport (PDF &amp; CSV)
+              </label>
+              {draft.exportFileName?.trim() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    persistDraft((prev) => ({...prev, exportFileName: ''}))
+                  }
+                  className="cursor-pointer text-[11px] font-semibold text-ink-muted transition-colors hover:text-accent"
+                >
+                  Reset Default
+                </button>
+              )}
+            </div>
+            <input
+              id="pdf-export-filename"
+              type="text"
+              value={draft.exportFileName ?? ''}
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  exportFileName: e.target.value,
+                }))
+              }
+              onBlur={() => onSavePdfSettings(draft)}
+              placeholder="Contoh: Laporan {jenis} {toko} - {tanggal} (kosong = default)"
+              className="h-11 w-full rounded-xl border border-line/15 bg-canvas px-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+            />
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-ink-muted">Sisipkan:</span>
+              {(
+                [
+                  '{toko}',
+                  '{jenis}',
+                  '{periode}',
+                  '{kategori}',
+                  '{tanggal}',
+                ] as const
+              ).map((token) => (
+                <button
+                  key={token}
+                  type="button"
+                  onClick={() => handleInsertFilenameToken(token)}
+                  className="cursor-pointer rounded-lg border border-line/15 bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-2 transition-colors hover:border-accent/45 hover:text-accent"
+                >
+                  {token}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 truncate text-[11px] text-ink-muted">
+              Pratinjau nama file:{' '}
+              <span className="font-medium text-ink-2">
+                {exportFileNamePreview}
+              </span>
+            </p>
           </div>
 
           <div>

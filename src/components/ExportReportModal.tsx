@@ -15,6 +15,7 @@ import {
   STAFF_ROLE_OPTIONS,
   groupTransactionsByRef,
   resolveEffectiveReportConfig,
+  resolveExportFileName,
   type CategoryItem,
   type PaperSize,
   type PdfExportSettings,
@@ -478,6 +479,42 @@ export default function ExportReportModal({
   const showSignatoryTitle = roleSigConfig?.showTitle !== false;
   const signatoryTitle = showSignatoryTitle ? activeRoleLabel : '';
 
+  const getExportFileName = (extension: 'pdf' | 'csv') => {
+    const todayStr = toYmd(new Date());
+    const fallbackBase =
+      tab === 'harian'
+        ? `epos-laporan-harian-${dailyDate}`
+        : `epos-laporan-${tab}-${todayStr}`;
+    const jenisLabel =
+      tab === 'harian'
+        ? 'Laporan Harian'
+        : tab === 'mingguan'
+          ? 'Laporan Mingguan'
+          : 'Laporan Bulanan';
+    const monthLabel = new Intl.DateTimeFormat('id-ID', {
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(selectedYear, selectedMonth, 1));
+    const periodeLabel =
+      tab === 'harian'
+        ? dailyDate
+        : tab === 'mingguan'
+          ? `${startDate} sd ${endDate}`
+          : monthLabel;
+    return resolveExportFileName(
+      pdfSettings.exportFileName,
+      fallbackBase,
+      extension,
+      {
+        jenis: jenisLabel,
+        periode: periodeLabel,
+        tanggal: tab === 'harian' ? dailyDate : todayStr,
+        toko: pdfSettings.storeName?.trim() || 'E-POS',
+        kategori: selectedCategoryName || 'Semua Kategori',
+      },
+    );
+  };
+
   const ruleBadgeLabel = useMemo(() => {
     if (effectiveConfig.appliedMode === 'custom' && effectiveConfig.appliedCategoryId) {
       return `Custom ${categoryMap.get(effectiveConfig.appliedCategoryId) ?? ''}`.trim();
@@ -780,10 +817,7 @@ export default function ExportReportModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download =
-      tab === 'harian'
-        ? `epos-laporan-harian-${dailyDate}.csv`
-        : `epos-laporan-${tab}-${toYmd(new Date())}.csv`;
+    a.download = getExportFileName('csv');
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -851,7 +885,7 @@ export default function ExportReportModal({
         singleContinuousPage: isThermal,
         additionalNotes: cleanedAdditionalNotes,
       });
-      doc.save(`epos-laporan-harian-${dailyDate}.pdf`);
+      doc.save(getExportFileName('pdf'));
       onNotify('Laporan Harian PDF berhasil dieksport', 'success');
       onClose();
       return;
@@ -908,7 +942,7 @@ export default function ExportReportModal({
         roleSigConfig,
         additionalNotes: cleanedAdditionalNotes,
       });
-      doc.save(`epos-laporan-${tab}-${toYmd(new Date())}.pdf`);
+      doc.save(getExportFileName('pdf'));
       onNotify('Laporan PDF berhasil dieksport', 'success');
       onClose();
       return;
@@ -1444,11 +1478,15 @@ export default function ExportReportModal({
           ? pageWidth / 2
           : pageWidth - margin - sigBoxWidth / 2;
 
-        const dateText = new Intl.DateTimeFormat('id-ID', {
-          day: 'numeric',
+        const formattedDate = new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
           month: 'long',
           year: 'numeric',
         }).format(new Date());
+        const cityPrefix = roleSigConfig?.cityOrLocation?.trim();
+        const dateText = cityPrefix
+          ? `${cityPrefix}, ${formattedDate}`
+          : formattedDate;
 
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(isThermal ? 6.8 : 8.5);
@@ -1513,7 +1551,7 @@ export default function ExportReportModal({
       }
     }
 
-    doc.save(`epos-laporan-${tab}-${toYmd(new Date())}.pdf`);
+    doc.save(getExportFileName('pdf'));
     onNotify('Laporan PDF berhasil dieksport', 'success');
     onClose();
   };

@@ -36,17 +36,22 @@ import {
 import {
   CATEGORY_BADGE_PALETTE,
   UNASSIGNED_BADGE_CLASS,
+  getProductUnitShortLabel,
   groupTransactionsByRef,
+  isFnbMeasurementUnit,
+  resolveProductPromoPrice,
   type CategoryItem,
   type GroupedTransaction,
   type PayLaterOrder,
   type ProductItem,
+  type ProductPromotion,
   type ProductTransaction,
   type TransactionFilter,
 } from '../data/masterDataStore.ts';
 import ProductTransactionHistoryPage from './ProductTransactionHistoryPage.tsx';
 import type {ToastOptions, ToastTone} from './ToastContainer.tsx';
 import {useHardwareBack} from '../utils/hardwareBack.ts';
+import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
 
 export type HomeSortOption =
   | 'custom'
@@ -195,6 +200,7 @@ export function HomeHeader({
   cartCount = 0,
   onToggleCart,
 }: HomeHeaderProps) {
+  const [lang] = useAppLanguage();
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [sortMenuRect, setSortMenuRect] = useState<{
     top: number;
@@ -248,8 +254,26 @@ export function HomeHeader({
     };
   }, [sortMenuOpen]);
 
-  const selectedSortLabel =
-    HOME_SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label ?? 'Urutan Kustom';
+  const sortLabelById = (id: HomeSortOption): string => {
+    if (lang !== 'en') {
+      return HOME_SORT_OPTIONS.find((opt) => opt.id === id)?.label ?? 'Urutan Kustom';
+    }
+    switch (id) {
+      case 'custom':
+        return 'Custom Order';
+      case 'az':
+        return 'A - Z';
+      case 'za':
+        return 'Z - A';
+      case 'category':
+        return 'Category';
+      case 'price-asc':
+        return 'Lowest Price';
+      case 'price-desc':
+        return 'Highest Price';
+    }
+  };
+  const selectedSortLabel = sortLabelById(sortBy);
   const dailySummary = useMemo(() => {
     const today = new Date();
     const productPriceMap = new Map<string, number>();
@@ -283,7 +307,7 @@ export function HomeHeader({
       <div className="mb-2.5 grid grid-cols-3 gap-2">
         <div className="rounded-xl border border-line/15 bg-surface/65 px-3 py-2.5 backdrop-blur-[10px] backdrop-saturate-150">
           <span className="block truncate text-[11px] font-black text-accent">
-            Terjual
+            {pickLang(lang, 'Terjual', 'Sold')}
           </span>
           <span className="mt-0.5 block truncate text-sm font-bold tabular-nums text-ink">
             {dailySummary.soldQty}
@@ -292,7 +316,7 @@ export function HomeHeader({
 
         <div className="rounded-xl border border-line/15 bg-surface/65 px-3 py-2.5 backdrop-blur-[10px] backdrop-saturate-150">
           <span className="block truncate text-[11px] font-black text-accent">
-            Transaksi
+            {pickLang(lang, 'Transaksi', 'Orders')}
           </span>
           <span className="mt-0.5 block truncate text-sm font-bold tabular-nums text-ink">
             {dailySummary.transactionCount}
@@ -301,7 +325,7 @@ export function HomeHeader({
 
         <div className="rounded-xl border border-line/15 bg-surface/65 px-3 py-2.5 backdrop-blur-[10px] backdrop-saturate-150">
           <span className="block truncate text-[11px] font-black text-accent">
-            Pendapatan
+            {pickLang(lang, 'Pendapatan', 'Revenue')}
           </span>
           <span className="mt-0.5 block truncate text-sm font-bold tabular-nums text-ink">
             {formatRupiah(dailySummary.revenue)}
@@ -320,15 +344,15 @@ export function HomeHeader({
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari produk..."
-            aria-label="Cari produk"
+            placeholder={pickLang(lang, 'Cari produk...', 'Search products...')}
+            aria-label={pickLang(lang, 'Cari produk', 'Search products')}
             className="h-10 w-full rounded-xl border border-line/15 bg-surface/65 pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] backdrop-saturate-150 transition-colors focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              aria-label="Hapus pencarian"
+              aria-label={pickLang(lang, 'Hapus pencarian', 'Clear search')}
               className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-line/[0.08] hover:text-ink"
             >
               <IoClose className="h-4 w-4" aria-hidden="true" />
@@ -347,7 +371,7 @@ export function HomeHeader({
           }`}
         >
           <IoTimeOutline className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Riwayat</span>
+          <span>{pickLang(lang, 'Riwayat', 'History')}</span>
         </button>
 
         <button
@@ -589,6 +613,10 @@ interface HomeViewProps {
   onDeletePayLater: (orderId: string) => void;
   cartOpen: boolean;
   onCloseCart: () => void;
+  disabledProductIds?: string[];
+  promotions?: ProductPromotion[];
+  activeMerchantId?: string;
+  activeBranchId?: string;
   onCancelTransaction: (transactionId: string) => void;
   onReverseTransaction: (transactionId: string) => void;
   onDeleteTransaction: (transactionId: string) => void;
@@ -642,6 +670,10 @@ export default function HomeView({
   onDeletePayLater,
   cartOpen,
   onCloseCart,
+  disabledProductIds,
+  promotions = [],
+  activeMerchantId = '',
+  activeBranchId = '',
   onCancelTransaction,
   onReverseTransaction,
   onDeleteTransaction,
@@ -828,6 +860,27 @@ export default function HomeView({
     return map;
   }, [products]);
 
+  const promoPriceMap = useMemo(() => {
+    const map = new Map<
+      string,
+      ReturnType<typeof resolveProductPromoPrice>
+    >();
+    const now = new Date();
+    for (const p of products) {
+      map.set(
+        p.id,
+        resolveProductPromoPrice(
+          p,
+          promotions,
+          activeMerchantId,
+          activeBranchId,
+          now,
+        ),
+      );
+    }
+    return map;
+  }, [products, promotions, activeMerchantId, activeBranchId]);
+
   const selectedProduct = useMemo(
     () => products.find((p) => p.id === selectedProductId) ?? null,
     [products, selectedProductId],
@@ -838,10 +891,15 @@ export default function HomeView({
     return transactions.filter((t) => t.productId === selectedProduct.id);
   }, [selectedProduct, transactions]);
 
+  const disabledProductIdSet = useMemo(
+    () => new Set(disabledProductIds ?? []),
+    [disabledProductIds],
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = products.filter((p) => {
-      if (p.isActive === false) return false;
+      if (p.isActive === false || disabledProductIdSet.has(p.id)) return false;
       if (selectedCategoryId && p.categoryId !== selectedCategoryId) {
         return false;
       }
@@ -852,6 +910,7 @@ export default function HomeView({
     return sortHomeProducts(filtered, sortBy, categoryMap, customOrder);
   }, [
     products,
+    disabledProductIdSet,
     searchQuery,
     selectedCategoryId,
     sortBy,
@@ -929,11 +988,12 @@ export default function HomeView({
 
   const totalCartAmount = useMemo(
     () =>
-      resolvedCartItems.reduce(
-        (sum, item) => sum + item.product.price * item.qty,
-        0,
-      ),
-    [resolvedCartItems],
+      resolvedCartItems.reduce((sum, item) => {
+        const effectivePrice =
+          promoPriceMap.get(item.product.id)?.finalPrice ?? item.product.price;
+        return sum + effectivePrice * item.qty;
+      }, 0),
+    [resolvedCartItems, promoPriceMap],
   );
 
   const openEditPriceModal = (product: ProductItem) => {
@@ -1438,12 +1498,24 @@ export default function HomeView({
                   <h2 className="text-base font-semibold text-ink">
                     {products.filter((p) => p.isActive !== false).length === 0
                       ? 'Belum ada produk aktif'
-                      : 'Produk tidak ditemukan'}
+                      : products.filter(
+                            (p) =>
+                              p.isActive !== false &&
+                              !disabledProductIdSet.has(p.id),
+                          ).length === 0
+                        ? 'Belum ada produk dijual di cabang ini'
+                        : 'Produk tidak ditemukan'}
                   </h2>
                   <p className="mt-1 max-w-sm text-sm text-ink-muted">
                     {products.filter((p) => p.isActive !== false).length === 0
                       ? 'Tambahkan atau aktifkan produk melalui menu Master Data.'
-                      : 'Coba ubah kata kunci pencarian.'}
+                      : products.filter(
+                            (p) =>
+                              p.isActive !== false &&
+                              !disabledProductIdSet.has(p.id),
+                          ).length === 0
+                        ? 'Atur produk yang dijual di toko atau cabang ini melalui Product Management atau Store Management.'
+                        : 'Coba ubah kata kunci pencarian.'}
                   </p>
                 </div>
               ) : (
@@ -1546,38 +1618,87 @@ export default function HomeView({
                                 : 'cursor-pointer active:scale-[0.98]'
                           }`}
                         >
-                          <h3
-                            className={`line-clamp-3 pr-5 break-words text-xs font-semibold leading-snug sm:text-sm ${
-                              !reorderMode && isOutOfStock
-                                ? 'text-ink-muted'
-                                : 'text-ink'
-                            }`}
-                          >
-                            {product.name}
-                          </h3>
-                          <div className="flex items-center justify-between gap-1">
-                            <p
-                              className={`truncate whitespace-nowrap text-xs font-bold tabular-nums sm:text-sm ${
+                          <div className="min-w-0 pr-5">
+                            <h3
+                              className={`line-clamp-3 break-words text-xs font-semibold leading-snug sm:text-sm ${
                                 !reorderMode && isOutOfStock
                                   ? 'text-ink-muted'
-                                  : 'text-accent'
+                                  : 'text-ink'
                               }`}
                             >
-                              {formatRupiah(product.price)}
-                            </p>
-                            {!reorderMode && isOutOfStock ? (
-                              <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-rose-500 dark:text-rose-400">
-                                Habis
-                              </span>
-                            ) : (
-                              !reorderMode &&
-                              inCartQty > 0 && (
-                                <span className="shrink-0 text-[11px] font-bold tabular-nums text-accent">
-                                  ×{inCartQty}
-                                </span>
-                              )
-                            )}
+                              {product.name}
+                            </h3>
+                            {(() => {
+                              const promoInfo = promoPriceMap.get(product.id);
+                              const appliedPromo =
+                                promoInfo && promoInfo.discountAmount > 0
+                                  ? promoInfo.appliedPromo
+                                  : null;
+                              if (!appliedPromo) return null;
+                              const badgeLabel =
+                                (appliedPromo.eventName ?? '').trim() ||
+                                appliedPromo.name;
+                              return (
+                                <p className="mt-1 truncate text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                  {appliedPromo.discountType === 'percent'
+                                    ? `-${appliedPromo.discountValue}%`
+                                    : 'PROMO'}{' '}
+                                  · {badgeLabel}
+                                </p>
+                              );
+                            })()}
                           </div>
+                          {(() => {
+                            const promoInfo = promoPriceMap.get(product.id);
+                            const hasPromo =
+                              promoInfo && promoInfo.discountAmount > 0;
+                            const unitSuffix = isFnbMeasurementUnit(
+                              product.unitType,
+                            )
+                              ? `/${getProductUnitShortLabel(product.unitType)}`
+                              : '';
+                            return (
+                              <div className="flex items-end justify-between gap-1">
+                                <div className="min-w-0">
+                                  {hasPromo && (
+                                    <p className="truncate text-[10px] tabular-nums text-ink-muted line-through">
+                                      {formatRupiah(promoInfo.originalPrice)}
+                                    </p>
+                                  )}
+                                  <p
+                                    className={`truncate whitespace-nowrap text-xs font-bold tabular-nums sm:text-sm ${
+                                      !reorderMode && isOutOfStock
+                                        ? 'text-ink-muted'
+                                        : 'text-accent'
+                                    }`}
+                                  >
+                                    {formatRupiah(
+                                      hasPromo
+                                        ? promoInfo.finalPrice
+                                        : product.price,
+                                    )}
+                                    {unitSuffix && (
+                                      <span className="ml-0.5 text-[10px] font-medium text-ink-muted">
+                                        {unitSuffix}
+                                      </span>
+                                    )}
+                                  </p>
+                                </div>
+                                {!reorderMode && isOutOfStock ? (
+                                  <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-rose-500 dark:text-rose-400">
+                                    Habis
+                                  </span>
+                                ) : (
+                                  !reorderMode &&
+                                  inCartQty > 0 && (
+                                    <span className="shrink-0 text-[11px] font-bold tabular-nums text-accent">
+                                      ×{inCartQty}
+                                    </span>
+                                  )
+                                )}
+                              </div>
+                            );
+                          })()}
                         </button>
 
                         {!reorderMode && inCartQty > 0 && (
@@ -1746,19 +1867,43 @@ export default function HomeView({
                       </div>
 
                       <ul className="max-h-[max(120px,min(38vh,calc(100dvh-28rem)))] divide-y divide-line/10 overflow-y-auto overscroll-contain px-3.5">
-                        {resolvedCartItems.map(({product, qty}) => (
-                          <li
-                            key={product.id}
-                            className="flex items-center justify-between gap-2.5 py-2.5"
-                          >
-                            <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink sm:text-sm">
-                              {product.name}
-                            </p>
+                        {resolvedCartItems.map(({product, qty}) => {
+                          const promoInfo = promoPriceMap.get(product.id);
+                          const unitFinal =
+                            promoInfo?.finalPrice ?? product.price;
+                          const hasPromo =
+                            promoInfo && promoInfo.discountAmount > 0;
+                          return (
+                            <li
+                              key={product.id}
+                              className="flex items-center justify-between gap-2.5 py-2.5"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-semibold text-ink sm:text-sm">
+                                  {product.name}
+                                </p>
+                                {hasPromo && promoInfo.appliedPromo && (
+                                  <p className="truncate text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                                    Promo:{' '}
+                                    {promoInfo.appliedPromo.eventName ||
+                                      promoInfo.appliedPromo.name}
+                                  </p>
+                                )}
+                              </div>
 
-                            <div className="flex shrink-0 items-center gap-2.5">
-                              <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-accent">
-                                {formatRupiah(product.price * qty)}
-                              </span>
+                              <div className="flex shrink-0 items-center gap-2.5">
+                                <div className="text-right">
+                                  {hasPromo && (
+                                    <p className="text-[10px] tabular-nums text-ink-muted line-through">
+                                      {formatRupiah(
+                                        promoInfo.originalPrice * qty,
+                                      )}
+                                    </p>
+                                  )}
+                                  <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-accent">
+                                    {formatRupiah(unitFinal * qty)}
+                                  </span>
+                                </div>
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
@@ -1786,9 +1931,10 @@ export default function HomeView({
                                   />
                                 </button>
                               </div>
-                            </div>
-                          </li>
-                        ))}
+                              </div>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </motion.div>
                   )}

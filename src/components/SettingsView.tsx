@@ -15,6 +15,8 @@ import {
   IoLogOutOutline,
   IoPeopleOutline,
   IoPersonOutline,
+  IoPricetagOutline,
+  IoReceiptOutline,
   IoRefreshOutline,
   IoServerOutline,
   IoSettingsOutline,
@@ -25,12 +27,16 @@ import {
   STAFF_ROLE_OPTIONS,
   SURFACE_THEME_OPTIONS,
   getSystemPrefersDark,
+  isProductSoldInBranch,
   resolveEffectiveAccentTokens,
   validatePasswordRules,
   type EposBackupData,
   type MerchantAccount,
   type PaperSize,
   type PdfExportSettings,
+  type ProductPromotion,
+  type ProductRecipe,
+  type ReceiptSettings,
   type RolePermissionSet,
   type RolePermissionsMap,
   type StaffMember,
@@ -39,8 +45,11 @@ import {
   type UserProfile,
 } from '../data/masterDataStore.ts';
 import {useHardwareBack} from '../utils/hardwareBack.ts';
+import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
 import type {ConfirmDialogState} from './ConfirmDialog.tsx';
 import SettingsBackupSection from './SettingsBackupSection.tsx';
+import SettingsProductManagementSection from './SettingsProductManagementSection.tsx';
+import SettingsReceiptSection from './SettingsReceiptSection.tsx';
 import SettingsStaffSection from './SettingsStaffSection.tsx';
 import SettingsStoreSection from './SettingsStoreSection.tsx';
 import SettingsTemplateReportSection from './SettingsTemplateReportSection.tsx';
@@ -52,7 +61,9 @@ import type {ToastTone} from './ToastContainer.tsx';
 export type SettingsSectionId =
   | 'profile'
   | 'store'
+  | 'product-management'
   | 'template-report'
+  | 'receipt-settings'
   | 'themes'
   | 'staff'
   | 'backup-restore';
@@ -80,6 +91,12 @@ interface SettingsViewProps {
   onSelectMerchant: (merchantId: string) => void;
   onSelectBranch: (branchId: string) => void;
   onSaveStaffList: (nextList: StaffMember[], nextActiveId?: string) => void;
+  promotions: ProductPromotion[];
+  onSavePromotions: (next: ProductPromotion[]) => void;
+  recipes: ProductRecipe[];
+  onSaveRecipes: (next: ProductRecipe[]) => void;
+  receiptSettings: ReceiptSettings;
+  onSaveReceiptSettings: (next: ReceiptSettings) => void;
   backupData: EposBackupData;
   lastBackupAt: string | null;
   onBackupCompleted: (isoTimestamp: string) => void;
@@ -94,35 +111,59 @@ interface SettingsViewProps {
 
 const SECTION_HEADER_META: Record<
   SettingsSectionId,
-  {title: string; subtitle: string}
+  {title: string; subtitleId: string; subtitleEn: string}
 > = {
   profile: {
     title: 'Profile Setting',
-    subtitle:
+    subtitleId:
       'Ubah foto profil, username, nomor telepon, email, dan kata sandi Anda.',
+    subtitleEn:
+      'Update your profile photo, username, phone number, email, and password.',
   },
   store: {
     title: 'Store Management',
-    subtitle: 'Kelola nama usaha, kode merchant, dan daftar cabang toko.',
+    subtitleId: 'Kelola nama usaha, kode merchant, cabang toko, dan produk dijual.',
+    subtitleEn: 'Manage business name, merchant code, store branches, and available products.',
+  },
+  'product-management': {
+    title: 'Product Management',
+    subtitleId:
+      'Atur ketersediaan produk per cabang, promosi event, dan recipe F&B.',
+    subtitleEn:
+      'Configure product availability per branch, event promotions, and F&B recipes.',
   },
   'template-report': {
     title: 'Template Report',
-    subtitle:
+    subtitleId:
       'Sesuaikan template file, aturan kategori, instansi, tanda tangan, dan tata letak PDF.',
+    subtitleEn:
+      'Customize report templates, category rules, store header, signatures, and PDF layout.',
+  },
+  'receipt-settings': {
+    title: 'Receipt Settings',
+    subtitleId:
+      'Sesuaikan tata letak struk thermal, ukuran kertas, pajak, catatan footer, dan opsi cetak.',
+    subtitleEn:
+      'Sesuaikan tata letak struk thermal, ukuran kertas, pajak, catatan footer, dan opsi cetak.',
   },
   themes: {
     title: 'Themes',
-    subtitle:
+    subtitleId:
       'Pilih mode tampilan, ikuti sistem perangkat, dan atur warna aksen kustom.',
+    subtitleEn:
+      'Choose surface theme, follow device system appearance, and pick custom accent colors.',
   },
   staff: {
     title: 'Staff Management',
-    subtitle: 'Kelola akun Owner, Manager, Admin, dan Kasir.',
+    subtitleId: 'Kelola akun Owner, Manager, Admin, dan Kasir.',
+    subtitleEn: 'Manage Owner, Manager, Admin, and Cashier accounts.',
   },
   'backup-restore': {
     title: 'Backup & Restore',
-    subtitle:
+    subtitleId:
       'Cadangkan seluruh data toko ke file JSON atau pulihkan data dari cadangan.',
+    subtitleEn:
+      'Back up all store data to a JSON file or restore data from a backup.',
   },
 };
 
@@ -139,6 +180,7 @@ export function SettingsBackHeader({
   onResetTemplateReport?: () => void;
   onOpenStaffRoleInfo?: () => void;
 }) {
+  const [lang] = useAppLanguage();
   const meta = SECTION_HEADER_META[activeSection];
 
   const renderSectionIcon = () => {
@@ -147,8 +189,12 @@ export function SettingsBackHeader({
         return <IoSettingsOutline className="h-5 w-5" aria-hidden="true" />;
       case 'store':
         return <IoStorefrontOutline className="h-5 w-5" aria-hidden="true" />;
+      case 'product-management':
+        return <IoPricetagOutline className="h-5 w-5" aria-hidden="true" />;
       case 'template-report':
         return <PaperGearIcon className="h-5 w-5" />;
+      case 'receipt-settings':
+        return <IoReceiptOutline className="h-5 w-5" aria-hidden="true" />;
       case 'themes':
         return <IoColorPaletteOutline className="h-5 w-5" aria-hidden="true" />;
       case 'staff':
@@ -167,7 +213,7 @@ export function SettingsBackHeader({
           className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold text-accent transition-colors hover:bg-accent/10 hover:text-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <IoArrowBack className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Kembali</span>
+          <span>{pickLang(lang, 'Kembali', 'Back')}</span>
         </button>
       </div>
 
@@ -178,7 +224,9 @@ export function SettingsBackHeader({
           </div>
           <div className="min-w-0">
             <h1 className="text-base font-bold text-ink">{meta.title}</h1>
-            <p className="mt-0.5 text-xs text-ink-muted">{meta.subtitle}</p>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              {pickLang(lang, meta.subtitleId, meta.subtitleEn)}
+            </p>
           </div>
         </div>
 
@@ -278,6 +326,12 @@ export default function SettingsView({
   onSelectMerchant,
   onSelectBranch,
   onSaveStaffList,
+  promotions,
+  onSavePromotions,
+  recipes,
+  onSaveRecipes,
+  receiptSettings,
+  onSaveReceiptSettings,
   backupData,
   lastBackupAt,
   onBackupCompleted,
@@ -289,6 +343,7 @@ export default function SettingsView({
   onLogout,
   onNotify,
 }: SettingsViewProps) {
+  const [lang] = useAppLanguage();
   const [draft, setDraft] = useState<PdfExportSettings>(pdfSettings);
   const [profileDraft, setProfileDraft] = useState<UserProfile>(userProfile);
   const [systemPrefersDark, setSystemPrefersDark] = useState(getSystemPrefersDark);
@@ -469,6 +524,13 @@ export default function SettingsView({
     staffList[0] ??
     null;
 
+  const activeCatalogProducts = backupData.products.filter(
+    (p) => p.isActive !== false,
+  );
+  const soldInActiveBranchCount = activeCatalogProducts.filter((p) =>
+    isProductSoldInBranch(p.id, activeMerchant, activeBranchId),
+  ).length;
+
   const savedPassword =
     activeStaffMember?.password ?? userProfile.password ?? '';
   const hasExistingPassword = savedPassword.length > 0;
@@ -602,9 +664,11 @@ export default function SettingsView({
 
             {/* System Section */}
             {(effectivePermissions.storeManagement ||
+              effectivePermissions.productManagement ||
               effectivePermissions.staffManagement ||
               effectivePermissions.backupRestore ||
-              effectivePermissions.templateReport) && (
+              effectivePermissions.templateReport ||
+              effectivePermissions.receiptSettings) && (
               <div className="space-y-2.5 border-t border-line/10 pt-5">
                 <p className="px-1 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
                   System
@@ -629,14 +693,54 @@ export default function SettingsView({
                           Store Management
                         </span>
                         <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3 tabular-nums">
-                          {activeMerchant?.branches.length ?? 0} Cabang
+                          {activeMerchant?.branches.length ?? 0}{' '}
+                          {pickLang(lang, 'Cabang', 'Branches')}
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-xs text-ink-muted">
                         {activeMerchant?.name ?? 'Usaha E·POS'} ·{' '}
                         {activeBranchId === ''
-                          ? 'Semua Cabang'
+                          ? pickLang(lang, 'Semua Cabang', 'All Branches')
                           : activeBranch?.name ?? 'Cabang Pusat'}
+                      </p>
+                    </div>
+
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+
+                {effectivePermissions.productManagement && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('product-management')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <IoPricetagOutline
+                        className="h-6 w-6"
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Product Management
+                        </span>
+                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3 tabular-nums">
+                          {soldInActiveBranchCount}/{activeCatalogProducts.length}{' '}
+                          {pickLang(lang, 'Dijual', 'Sold')}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">
+                        {pickLang(
+                          lang,
+                          `Atur produk yang dijual di ${activeMerchant?.name ?? 'toko'} & tiap cabang.`,
+                          `Configure products sold at ${activeMerchant?.name ?? 'store'} & each branch.`,
+                        )}
                       </p>
                     </div>
 
@@ -664,46 +768,14 @@ export default function SettingsView({
                         </span>
                         <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3 tabular-nums">
                           {activeRole === 'owner'
-                            ? `${staffList.length} Akun`
-                            : `${merchantStaffList.length} Akun`}
+                            ? `${staffList.length} ${pickLang(lang, 'Akun', 'Accounts')}`
+                            : `${merchantStaffList.length} ${pickLang(lang, 'Akun', 'Accounts')}`}
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-xs text-ink-muted">
-                        Owner: {primaryOwner?.name ?? 'Kasir E·POS'} · Aktif:{' '}
+                        Owner: {primaryOwner?.name ?? 'Kasir E·POS'} ·{' '}
+                        {pickLang(lang, 'Aktif', 'Active')}:{' '}
                         {activeStaffMember?.name ?? '-'} ({activeRoleLabel})
-                      </p>
-                    </div>
-
-                    <IoChevronForward
-                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                      aria-hidden="true"
-                    />
-                  </button>
-                )}
-
-                {effectivePermissions.backupRestore && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectSection('backup-restore')}
-                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
-                      <IoServerOutline className="h-6 w-6" aria-hidden="true" />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-bold text-ink">
-                          Backup & Restore
-                        </span>
-                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
-                          JSON
-                        </span>
-                      </div>
-                      <p className="mt-0.5 truncate text-xs text-ink-muted">
-                        {backupData.products.length} produk ·{' '}
-                        {backupData.transactions.length} transaksi · Ekspor &
-                        pulihkan data toko.
                       </p>
                     </div>
 
@@ -738,15 +810,93 @@ export default function SettingsView({
                         pdfSettings.monthlyTemplate
                           ? [
                               pdfSettings.weeklyTemplate
-                                ? `Mingguan: ${pdfSettings.weeklyTemplate.fileName}`
+                                ? `${pickLang(lang, 'Mingguan', 'Weekly')}: ${pdfSettings.weeklyTemplate.fileName}`
                                 : null,
                               pdfSettings.monthlyTemplate
-                                ? `Bulanan: ${pdfSettings.monthlyTemplate.fileName}`
+                                ? `${pickLang(lang, 'Bulanan', 'Monthly')}: ${pdfSettings.monthlyTemplate.fileName}`
                                 : null,
                             ]
                               .filter(Boolean)
                               .join(' · ')
-                          : 'Atur kop, ukuran kertas, margin & upload template Excel/CSV/PDF Mingguan & Bulanan.'}
+                          : pickLang(
+                              lang,
+                              'Atur kop, ukuran kertas, margin & upload template Excel/CSV/PDF Mingguan & Bulanan.',
+                              'Set header, paper size, margin & upload Weekly/Monthly Excel/CSV/PDF templates.',
+                            )}
+                      </p>
+                    </div>
+
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+
+                {effectivePermissions.receiptSettings && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('receipt-settings')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <IoReceiptOutline
+                        className="h-6 w-6"
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Receipt Settings
+                        </span>
+                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
+                          {receiptSettings.paperWidth}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">
+                        Atur koneksi printer thermal, tata letak struk, pajak &amp;
+                        salinan cetak.
+                      </p>
+                    </div>
+
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+
+                {effectivePermissions.backupRestore && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('backup-restore')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <IoServerOutline className="h-6 w-6" aria-hidden="true" />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Backup & Restore
+                        </span>
+                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
+                          JSON
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">
+                        {backupData.products.length}{' '}
+                        {pickLang(lang, 'produk', 'products')} ·{' '}
+                        {backupData.transactions.length}{' '}
+                        {pickLang(lang, 'transaksi', 'transactions')} ·{' '}
+                        {pickLang(
+                          lang,
+                          'Ekspor & pulihkan data toko.',
+                          'Export & restore store data.',
+                        )}
                       </p>
                     </div>
 
@@ -795,7 +945,7 @@ export default function SettingsView({
                           style={{backgroundColor: activeAccentOption.hex}}
                         />
                         <span className="truncate">
-                          {surfaceSummaryLabel} · Aksen{' '}
+                          {surfaceSummaryLabel} · {pickLang(lang, 'Aksen', 'Accent')}{' '}
                           {activeAccentOption.label}
                         </span>
                       </p>
@@ -820,7 +970,7 @@ export default function SettingsView({
                 className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm font-bold text-rose-600 dark:text-rose-400 transition-colors hover:border-rose-500/50 hover:bg-rose-500/15 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               >
                 <IoLogOutOutline className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>Logout</span>
+                <span>{pickLang(lang, 'Logout', 'Sign Out')}</span>
               </button>
             </div>
           </motion.div>
@@ -1014,11 +1164,58 @@ export default function SettingsView({
               activeBranchId={activeBranchId}
               activeRole={activeRole}
               staffList={staffList}
+              products={backupData.products}
+              categories={backupData.categories}
               onSaveMerchants={onSaveMerchants}
               onSaveStaffList={onSaveStaffList}
               onSelectMerchant={onSelectMerchant}
               onSelectBranch={onSelectBranch}
               onRequestConfirm={onRequestConfirm}
+              onNotify={onNotify}
+            />
+          </motion.div>
+        ) : activeSection === 'product-management' ? (
+          <motion.div
+            key="settings-product-management"
+            initial={{opacity: 0, x: 14}}
+            animate={{opacity: 1, x: 0, transition: {duration: 0.16, ease: [0.22, 1, 0.36, 1]}}}
+            exit={{opacity: 0, x: 10, transition: {duration: 0.08, ease: 'easeIn'}}}
+          >
+            <SettingsProductManagementSection
+              merchants={merchants}
+              activeMerchantId={activeMerchantId}
+              activeBranchId={activeBranchId}
+              activeRole={activeRole}
+              products={backupData.products}
+              categories={backupData.categories}
+              promotions={promotions}
+              onSavePromotions={onSavePromotions}
+              recipes={recipes}
+              onSaveRecipes={onSaveRecipes}
+              onSaveMerchants={onSaveMerchants}
+              onSelectMerchant={onSelectMerchant}
+              onNotify={onNotify}
+            />
+          </motion.div>
+        ) : activeSection === 'receipt-settings' ? (
+          <motion.div
+            key="settings-receipt-settings"
+            initial={{opacity: 0, x: 14}}
+            animate={{opacity: 1, x: 0, transition: {duration: 0.16, ease: [0.22, 1, 0.36, 1]}}}
+            exit={{opacity: 0, x: 10, transition: {duration: 0.08, ease: 'easeIn'}}}
+          >
+            <SettingsReceiptSection
+              receiptSettings={receiptSettings}
+              onSaveReceiptSettings={onSaveReceiptSettings}
+              storeName={activeMerchant?.name || pdfSettings.storeName}
+              storeAddress={pdfSettings.storeAddress}
+              branchName={
+                activeBranchId === ''
+                  ? 'Semua Cabang'
+                  : activeBranch?.name ?? 'Cabang Pusat'
+              }
+              cashierName={activeStaffMember?.name || userProfile.username}
+              storeLogoDataUrl={pdfSettings.storeLogoDataUrl}
               onNotify={onNotify}
             />
           </motion.div>

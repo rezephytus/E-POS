@@ -2566,10 +2566,12 @@ export function renderDailyReceiptReportPdf(
       month: 'long',
       year: 'numeric',
     }).format(dayObj);
+    const cityPrefix = roleSigConfig?.cityOrLocation?.trim();
+    const dateText = cityPrefix ? `${cityPrefix}, ${shortDate}` : shortDate;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(45, 52, 62);
-    doc.text(shortDate, sigCenterX, y + 2.4, {align: 'center'});
+    doc.text(dateText, sigCenterX, y + 2.4, {align: 'center'});
     y += 3.8;
   }
 
