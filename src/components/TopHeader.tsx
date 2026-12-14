@@ -1,5 +1,6 @@
 import {useLayoutEffect, useRef, type ReactNode} from 'react';
 import {IoFlash} from 'react-icons/io5';
+import {PWAInstallButton} from './PWAInstallControl.tsx';
 
 interface TopHeaderProps {
   rightAction?: ReactNode;
@@ -55,7 +56,10 @@ export default function TopHeader({
           </span>
         </a>
 
-        {rightAction && <div className="shrink-0">{rightAction}</div>}
+        <div className="flex shrink-0 items-center gap-2">
+          <PWAInstallButton variant="compact" />
+          {rightAction}
+        </div>
       </div>
       <div ref={childrenRef}>{children}</div>
     </header>

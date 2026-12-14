@@ -266,6 +266,7 @@ export interface UserProfile {
   username: string;
   phone: string;
   email: string;
+  password?: string;
 }
 
 export const DEFAULT_USER_PROFILE: UserProfile = {
@@ -273,7 +274,36 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
   username: 'Kasir E·POS',
   phone: '0812-3456-7890',
   email: 'kasir@epos.id',
+  password: '',
 };
+
+export interface PasswordValidationResult {
+  minLength: boolean;
+  hasUppercase: boolean;
+  hasLowercase: boolean;
+  hasNumber: boolean;
+  hasSymbol: boolean;
+  isValid: boolean;
+}
+
+export function validatePasswordRules(
+  password: string,
+): PasswordValidationResult {
+  const minLength = password.length >= 8;
+  const hasUppercase = /[A-Z]/.test(password);
+  const hasLowercase = /[a-z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
+  const hasSymbol = /[^A-Za-z0-9\s]/.test(password);
+  return {
+    minLength,
+    hasUppercase,
+    hasLowercase,
+    hasNumber,
+    hasSymbol,
+    isValid:
+      minLength && hasUppercase && hasLowercase && hasNumber && hasSymbol,
+  };
+}
 
 export type SurfaceThemeId = 'system' | 'amoled' | 'slate' | 'light';
 export type AccentThemeId =
@@ -303,7 +333,7 @@ export const DEFAULT_CUSTOM_ACCENT_PRESETS: string[] = [
 ];
 
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
-  surface: 'amoled',
+  surface: 'system',
   accent: 'cyan',
   customAccentHex: DEFAULT_CUSTOM_ACCENT_HEX,
   customAccentPresets: DEFAULT_CUSTOM_ACCENT_PRESETS,
@@ -532,9 +562,174 @@ export function applyThemeToDocument(theme: ThemeSettings): void {
     surface.isDark ? accent.softDarkHex : accent.softLightHex,
   );
   root.style.setProperty('--epos-on-accent', accent.onAccentHex);
+
+  const themeColorMeta = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"]',
+  );
+  if (themeColorMeta) {
+    themeColorMeta.content = surface.canvas;
+  }
+  const appleStatusMeta = document.querySelector<HTMLMetaElement>(
+    'meta[name="apple-mobile-web-app-status-bar-style"]',
+  );
+  if (appleStatusMeta) {
+    appleStatusMeta.content = surface.isDark ? 'black-translucent' : 'default';
+  }
 }
 
 export type StaffRole = 'owner' | 'manager' | 'admin' | 'kasir';
+
+export type RoleAccessKey =
+  | 'home'
+  | 'masterData'
+  | 'inventory'
+  | 'report'
+  | 'storeManagement'
+  | 'staffManagement'
+  | 'templateReport'
+  | 'themes'
+  | 'backupRestore';
+
+export type ManagedRole = Exclude<StaffRole, 'owner'>;
+export type RolePermissionSet = Record<RoleAccessKey, boolean>;
+export type RolePermissionsMap = Record<ManagedRole, RolePermissionSet>;
+
+export const ROLE_ACCESS_ITEMS: ReadonlyArray<{
+  key: RoleAccessKey;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'home',
+    label: 'Kasir / Home',
+    description: 'Penjualan harian, keranjang kasir, & bayar nanti.',
+  },
+  {
+    key: 'masterData',
+    label: 'Master Data',
+    description: 'Tambah, ubah, & hapus produk serta kategori.',
+  },
+  {
+    key: 'inventory',
+    label: 'Inventory',
+    description: 'Kelola stok masuk & pantau riwayat mutasi stok.',
+  },
+  {
+    key: 'report',
+    label: 'Report & Export',
+    description: 'Lihat laporan penjualan & ekspor laporan PDF.',
+  },
+  {
+    key: 'storeManagement',
+    label: 'Store Management',
+    description: 'Kelola nama toko, cabang, & status aktif cabang.',
+  },
+  {
+    key: 'staffManagement',
+    label: 'Staff Management',
+    description: 'Kelola staff, penempatan cabang, & status akun.',
+  },
+  {
+    key: 'templateReport',
+    label: 'Template Report',
+    description: 'Atur template laporan mingguan, bulanan, & tanda tangan.',
+  },
+  {
+    key: 'themes',
+    label: 'Themes',
+    description: 'Ubah mode tampilan gelap/terang & warna aksen.',
+  },
+  {
+    key: 'backupRestore',
+    label: 'Backup & Restore',
+    description: 'Ekspor & pulihkan cadangan seluruh data aplikasi.',
+  },
+];
+
+export const FULL_OWNER_PERMISSIONS: RolePermissionSet = {
+  home: true,
+  masterData: true,
+  inventory: true,
+  report: true,
+  storeManagement: true,
+  staffManagement: true,
+  templateReport: true,
+  themes: true,
+  backupRestore: true,
+};
+
+export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
+  manager: {
+    home: true,
+    masterData: true,
+    inventory: true,
+    report: true,
+    storeManagement: true,
+    staffManagement: true,
+    templateReport: true,
+    themes: true,
+    backupRestore: false,
+  },
+  admin: {
+    home: true,
+    masterData: true,
+    inventory: true,
+    report: true,
+    storeManagement: false,
+    staffManagement: false,
+    templateReport: true,
+    themes: true,
+    backupRestore: false,
+  },
+  kasir: {
+    home: true,
+    masterData: false,
+    inventory: false,
+    report: true,
+    storeManagement: false,
+    staffManagement: false,
+    templateReport: false,
+    themes: true,
+    backupRestore: false,
+  },
+};
+
+export function getEffectivePermissions(
+  role: StaffRole,
+  rolePermissions: RolePermissionsMap,
+): RolePermissionSet {
+  // Owner ALWAYS holds unrestricted control over every feature and setting.
+  if (role === 'owner') {
+    return FULL_OWNER_PERMISSIONS;
+  }
+  return rolePermissions[role] ?? DEFAULT_ROLE_PERMISSIONS[role];
+}
+
+export interface MerchantBranch {
+  id: string;
+  name: string;
+  address?: string;
+  isActive?: boolean;
+  createdAt: string;
+}
+
+export interface MerchantAccount {
+  id: string;
+  name: string;
+  code: string;
+  isActive?: boolean;
+  branches: MerchantBranch[];
+  createdAt: string;
+}
+
+export interface RememberedLoginContext {
+  staffId: string;
+  role: StaffRole;
+  merchantId: string;
+  assignedBranchId: string;
+  activeBranchId: string;
+  loggedInAt: string;
+}
 
 export interface StaffMember {
   id: string;
@@ -543,9 +738,12 @@ export interface StaffMember {
   phone: string;
   email: string;
   pin: string;
+  password?: string;
   avatarDataUrl: string;
   isActive: boolean;
   createdAt: string;
+  merchantId?: string;
+  assignedBranchId?: string;
 }
 
 export const STAFF_ROLE_OPTIONS: ReadonlyArray<{
@@ -556,7 +754,7 @@ export const STAFF_ROLE_OPTIONS: ReadonlyArray<{
   {
     id: 'owner',
     label: 'Owner',
-    description: 'Pemilik usaha dengan akses penuh ke seluruh fitur, staff, & backup.',
+    description: 'Pemilik usaha dengan akses penuh ke seluruh fitur, toko, staff, & backup.',
   },
   {
     id: 'manager',
@@ -586,6 +784,10 @@ export interface EposBackupData {
   themeSettings: ThemeSettings;
   staffList: StaffMember[];
   activeStaffId: string;
+  merchants?: MerchantAccount[];
+  activeMerchantId?: string;
+  activeBranchId?: string;
+  rolePermissions?: RolePermissionsMap;
 }
 
 export interface EposBackupFile {
@@ -668,8 +870,16 @@ export const HOME_PRODUCT_ORDER_KEY = 'epos_home_product_order';
 export const PDF_SETTINGS_STORAGE_KEY = 'epos_pdf_export_settings';
 export const USER_PROFILE_STORAGE_KEY = 'epos_user_profile';
 export const THEME_SETTINGS_STORAGE_KEY = 'epos_theme_settings';
+const THEME_SYSTEM_DEFAULT_MIGRATED_KEY = 'epos_theme_system_default_v1';
 export const STAFF_LIST_STORAGE_KEY = 'epos_staff_list';
 export const ACTIVE_STAFF_ID_STORAGE_KEY = 'epos_active_staff_id';
+export const MERCHANTS_STORAGE_KEY = 'epos_merchants_v1';
+export const ACTIVE_MERCHANT_ID_STORAGE_KEY = 'epos_active_merchant_id_v1';
+export const ACTIVE_BRANCH_ID_STORAGE_KEY = 'epos_active_branch_id_v1';
+export const REMEMBERED_LOGIN_STORAGE_KEY = 'epos_remembered_login_v1';
+export const ROLE_PERMISSIONS_STORAGE_KEY = 'epos_role_permissions_v1';
+export const DEFAULT_MERCHANT_ID = 'merchant-default-1';
+export const DEFAULT_BRANCH_ID = 'branch-pusat-1';
 export const LAST_BACKUP_AT_STORAGE_KEY = 'epos_last_backup_at';
 const DUMMY_ADMIN_SEEDED_STORAGE_KEY = 'epos_dummy_admin_seeded';
 export const SEED_FLAG_KEY = 'epos_master_seed_v2';
@@ -1832,10 +2042,276 @@ function normalizeThemeSettings(
 function loadInitialThemeSettings(): ThemeSettings {
   try {
     const raw = localStorage.getItem(THEME_SETTINGS_STORAGE_KEY);
-    if (!raw) return DEFAULT_THEME_SETTINGS;
-    return normalizeThemeSettings(JSON.parse(raw) as Partial<ThemeSettings>);
+    if (!raw) {
+      localStorage.setItem(THEME_SYSTEM_DEFAULT_MIGRATED_KEY, '1');
+      return DEFAULT_THEME_SETTINGS;
+    }
+    const normalized = normalizeThemeSettings(
+      JSON.parse(raw) as Partial<ThemeSettings>,
+    );
+    const alreadyMigrated = localStorage.getItem(
+      THEME_SYSTEM_DEFAULT_MIGRATED_KEY,
+    );
+    if (!alreadyMigrated) {
+      localStorage.setItem(THEME_SYSTEM_DEFAULT_MIGRATED_KEY, '1');
+      if (normalized.surface === 'amoled') {
+        return {...normalized, surface: 'system'};
+      }
+    }
+    return normalized;
   } catch {
     return DEFAULT_THEME_SETTINGS;
+  }
+}
+
+export function generateMerchantCode(
+  name: string,
+  existing: ReadonlyArray<MerchantAccount> = [],
+): string {
+  const letters = name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 3)
+    .padEnd(3, 'X');
+  let seq = existing.length + 1;
+  let candidate = `MRC-${letters}${String(seq).padStart(2, '0')}`;
+  const used = new Set(existing.map((m) => m.code.toUpperCase()));
+  while (used.has(candidate)) {
+    seq += 1;
+    candidate = `MRC-${letters}${String(seq).padStart(2, '0')}`;
+  }
+  return candidate;
+}
+
+function createDefaultMerchant(storeName?: string): MerchantAccount {
+  const cleanedName = storeName?.trim() || 'Champions Badminton Hall';
+  return {
+    id: DEFAULT_MERCHANT_ID,
+    name: cleanedName,
+    code: 'MRC-CBH01',
+    isActive: true,
+    branches: [
+      {
+        id: DEFAULT_BRANCH_ID,
+        name: 'Cabang Pusat',
+        isActive: true,
+        createdAt: '2026-12-07T00:00:00.000Z',
+      },
+    ],
+    createdAt: '2026-12-07T00:00:00.000Z',
+  };
+}
+
+function normalizeMerchants(
+  rawList: unknown,
+  fallbackStoreName?: string,
+): MerchantAccount[] {
+  const parsed: MerchantAccount[] = Array.isArray(rawList)
+    ? rawList
+        .filter((item): item is Partial<MerchantAccount> =>
+          Boolean(item && typeof item === 'object' && 'name' in item),
+        )
+        .map((item, idx) => {
+          const rawBranches: unknown[] = Array.isArray(item.branches)
+            ? item.branches
+            : [];
+          const branches: MerchantBranch[] = rawBranches
+            .filter((b): b is Partial<MerchantBranch> =>
+              Boolean(b && typeof b === 'object' && 'name' in b),
+            )
+            .map((b, bIdx) => ({
+              id:
+                typeof b.id === 'string' && b.id.trim()
+                  ? b.id
+                  : `branch-${idx + 1}-${bIdx + 1}`,
+              name:
+                typeof b.name === 'string' && b.name.trim()
+                  ? b.name.trim()
+                  : `Cabang ${bIdx + 1}`,
+              address: typeof b.address === 'string' ? b.address : undefined,
+              isActive: b.isActive !== false,
+              createdAt:
+                typeof b.createdAt === 'string'
+                  ? b.createdAt
+                  : new Date().toISOString(),
+            }));
+
+          const merchantName =
+            typeof item.name === 'string' && item.name.trim()
+              ? item.name.trim()
+              : `Merchant ${idx + 1}`;
+          return {
+            id:
+              typeof item.id === 'string' && item.id.trim()
+                ? item.id
+                : `merchant-${idx + 1}`,
+            name: merchantName,
+            code:
+              typeof item.code === 'string' && item.code.trim()
+                ? item.code.trim().toUpperCase()
+                : `MRC-${String(idx + 1).padStart(3, '0')}`,
+            isActive: item.isActive !== false,
+            branches:
+              branches.length > 0
+                ? branches
+                : [
+                    {
+                      id: `branch-${idx + 1}-1`,
+                      name: 'Cabang Pusat',
+                      isActive: true,
+                      createdAt: new Date().toISOString(),
+                    },
+                  ],
+            createdAt:
+              typeof item.createdAt === 'string'
+                ? item.createdAt
+                : new Date().toISOString(),
+          };
+        })
+    : [];
+
+  if (parsed.length === 0) {
+    return [createDefaultMerchant(fallbackStoreName)];
+  }
+  return parsed;
+}
+
+function normalizeRolePermissions(raw: unknown): RolePermissionsMap {
+  const source =
+    raw && typeof raw === 'object'
+      ? (raw as Partial<Record<ManagedRole, Partial<RolePermissionSet>>>)
+      : {};
+  const normalizeRoleSet = (role: ManagedRole): RolePermissionSet => {
+    const defaults = DEFAULT_ROLE_PERMISSIONS[role];
+    const incoming = source[role];
+    if (!incoming || typeof incoming !== 'object') return defaults;
+    return {
+      home: typeof incoming.home === 'boolean' ? incoming.home : defaults.home,
+      masterData:
+        typeof incoming.masterData === 'boolean'
+          ? incoming.masterData
+          : defaults.masterData,
+      inventory:
+        typeof incoming.inventory === 'boolean'
+          ? incoming.inventory
+          : defaults.inventory,
+      report:
+        typeof incoming.report === 'boolean' ? incoming.report : defaults.report,
+      storeManagement:
+        typeof incoming.storeManagement === 'boolean'
+          ? incoming.storeManagement
+          : defaults.storeManagement,
+      staffManagement:
+        typeof incoming.staffManagement === 'boolean'
+          ? incoming.staffManagement
+          : defaults.staffManagement,
+      templateReport:
+        typeof incoming.templateReport === 'boolean'
+          ? incoming.templateReport
+          : defaults.templateReport,
+      themes:
+        typeof incoming.themes === 'boolean' ? incoming.themes : defaults.themes,
+      backupRestore:
+        typeof incoming.backupRestore === 'boolean'
+          ? incoming.backupRestore
+          : defaults.backupRestore,
+    };
+  };
+
+  return {
+    manager: normalizeRoleSet('manager'),
+    admin: normalizeRoleSet('admin'),
+    kasir: normalizeRoleSet('kasir'),
+  };
+}
+
+function loadInitialRolePermissions(): RolePermissionsMap {
+  try {
+    const raw = localStorage.getItem(ROLE_PERMISSIONS_STORAGE_KEY);
+    if (!raw) return DEFAULT_ROLE_PERMISSIONS;
+    return normalizeRolePermissions(JSON.parse(raw));
+  } catch {
+    return DEFAULT_ROLE_PERMISSIONS;
+  }
+}
+
+function loadInitialMerchantState(storeName?: string): {
+  merchants: MerchantAccount[];
+  activeMerchantId: string;
+  activeBranchId: string;
+} {
+  try {
+    const rawMerchants = localStorage.getItem(MERCHANTS_STORAGE_KEY);
+    const rawMerchantId = localStorage.getItem(ACTIVE_MERCHANT_ID_STORAGE_KEY);
+    const rawBranchId = localStorage.getItem(ACTIVE_BRANCH_ID_STORAGE_KEY);
+    const merchants = rawMerchants
+      ? normalizeMerchants(JSON.parse(rawMerchants), storeName)
+      : [createDefaultMerchant(storeName)];
+    const activeMerchant =
+      merchants.find((m) => m.id === rawMerchantId) ?? merchants[0];
+    if (rawBranchId === '') {
+      return {
+        merchants,
+        activeMerchantId: activeMerchant.id,
+        activeBranchId: '',
+      };
+    }
+    const activeBranch =
+      activeMerchant.branches.find((b) => b.id === rawBranchId) ??
+      activeMerchant.branches[0];
+    return {
+      merchants,
+      activeMerchantId: activeMerchant.id,
+      activeBranchId: activeBranch?.id ?? DEFAULT_BRANCH_ID,
+    };
+  } catch {
+    const fallback = createDefaultMerchant(storeName);
+    return {
+      merchants: [fallback],
+      activeMerchantId: fallback.id,
+      activeBranchId: fallback.branches[0].id,
+    };
+  }
+}
+
+function loadInitialRememberedLogin(): RememberedLoginContext | null {
+  try {
+    const raw = localStorage.getItem(REMEMBERED_LOGIN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<RememberedLoginContext>;
+    if (
+      !parsed ||
+      typeof parsed.staffId !== 'string' ||
+      !parsed.staffId ||
+      typeof parsed.merchantId !== 'string'
+    ) {
+      return null;
+    }
+    const validRoles: ReadonlyArray<StaffRole> = [
+      'owner',
+      'manager',
+      'admin',
+      'kasir',
+    ];
+    return {
+      staffId: parsed.staffId,
+      role: validRoles.includes(parsed.role as StaffRole)
+        ? (parsed.role as StaffRole)
+        : 'kasir',
+      merchantId: parsed.merchantId,
+      assignedBranchId:
+        typeof parsed.assignedBranchId === 'string'
+          ? parsed.assignedBranchId
+          : '',
+      activeBranchId:
+        typeof parsed.activeBranchId === 'string' ? parsed.activeBranchId : '',
+      loggedInAt:
+        typeof parsed.loggedInAt === 'string'
+          ? parsed.loggedInAt
+          : new Date().toISOString(),
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -1847,9 +2323,12 @@ function createOwnerFromProfile(profile: UserProfile): StaffMember {
     phone: profile.phone ?? '',
     email: profile.email ?? '',
     pin: '',
+    password: profile.password ?? '',
     avatarDataUrl: profile.avatarDataUrl ?? '',
     isActive: true,
     createdAt: new Date().toISOString(),
+    merchantId: DEFAULT_MERCHANT_ID,
+    assignedBranchId: '',
   };
 }
 
@@ -1861,9 +2340,12 @@ function createDummyAdminStaff(): StaffMember {
     phone: '0813-0000-1122',
     email: 'admin@epos.id',
     pin: '',
+    password: '',
     avatarDataUrl: '',
     isActive: true,
     createdAt: new Date().toISOString(),
+    merchantId: DEFAULT_MERCHANT_ID,
+    assignedBranchId: DEFAULT_BRANCH_ID,
   };
 }
 
@@ -1899,6 +2381,7 @@ function normalizeStaffList(
             phone: typeof item.phone === 'string' ? item.phone : '',
             email: typeof item.email === 'string' ? item.email : '',
             pin: typeof item.pin === 'string' ? item.pin : '',
+            password: typeof item.password === 'string' ? item.password : '',
             avatarDataUrl:
               typeof item.avatarDataUrl === 'string' ? item.avatarDataUrl : '',
             isActive: role === 'owner' ? true : item.isActive !== false,
@@ -1906,6 +2389,14 @@ function normalizeStaffList(
               typeof item.createdAt === 'string'
                 ? item.createdAt
                 : new Date().toISOString(),
+            merchantId:
+              typeof item.merchantId === 'string'
+                ? item.merchantId.trim()
+                : DEFAULT_MERCHANT_ID,
+            assignedBranchId:
+              typeof item.assignedBranchId === 'string'
+                ? item.assignedBranchId
+                : '',
           };
         })
     : [];
@@ -2062,7 +2553,25 @@ export function parseEposBackupFile(rawText: string): {
     phone: activeMember.phone,
     email: activeMember.email,
     avatarDataUrl: activeMember.avatarDataUrl,
+    password: activeMember.password ?? '',
   };
+
+  const merchants = normalizeMerchants(payload.merchants, pdfSettings.storeName);
+  const requestedActiveMerchantId =
+    typeof payload.activeMerchantId === 'string'
+      ? payload.activeMerchantId
+      : activeMember.merchantId ?? '';
+  const activeMerchant =
+    merchants.find((m) => m.id === requestedActiveMerchantId) ?? merchants[0];
+  const requestedActiveBranchId =
+    typeof payload.activeBranchId === 'string'
+      ? payload.activeBranchId
+      : activeMember.assignedBranchId ?? '';
+  const activeBranch =
+    activeMerchant.branches.find((b) => b.id === requestedActiveBranchId) ??
+    activeMerchant.branches[0];
+
+  const rolePermissions = normalizeRolePermissions(payload.rolePermissions);
 
   return {
     exportedAt:
@@ -2080,6 +2589,13 @@ export function parseEposBackupFile(rawText: string): {
       themeSettings,
       staffList,
       activeStaffId: activeMember.id,
+      merchants,
+      activeMerchantId: activeMerchant.id,
+      activeBranchId:
+        requestedActiveBranchId === ''
+          ? ''
+          : (activeBranch?.id ?? DEFAULT_BRANCH_ID),
+      rolePermissions,
     },
   };
 }
@@ -2087,8 +2603,12 @@ export function parseEposBackupFile(rawText: string): {
 export function useMasterStore() {
   const [initialData] = useState(loadInitialMasterData);
   const [initialProfile] = useState(loadInitialUserProfile);
+  const [initialPdfSettings] = useState(loadInitialPdfSettings);
   const [initialStaffState] = useState(() =>
     loadInitialStaffState(initialProfile),
+  );
+  const [initialMerchantState] = useState(() =>
+    loadInitialMerchantState(initialPdfSettings.storeName),
   );
   const [categories, setCategories] = useState<CategoryItem[]>(
     initialData.categories,
@@ -2103,15 +2623,28 @@ export function useMasterStore() {
   const [homeProductOrder, setHomeProductOrder] = useState<string[]>(
     loadInitialHomeProductOrder,
   );
-  const [pdfSettings, setPdfSettings] = useState<PdfExportSettings>(
-    loadInitialPdfSettings,
-  );
+  const [pdfSettings, setPdfSettings] =
+    useState<PdfExportSettings>(initialPdfSettings);
   const [userProfile, setUserProfile] = useState<UserProfile>(initialProfile);
   const [staffList, setStaffList] = useState<StaffMember[]>(
     initialStaffState.staffList,
   );
   const [activeStaffId, setActiveStaffId] = useState<string>(
     initialStaffState.activeStaffId,
+  );
+  const [merchants, setMerchants] = useState<MerchantAccount[]>(
+    initialMerchantState.merchants,
+  );
+  const [activeMerchantId, setActiveMerchantId] = useState<string>(
+    initialMerchantState.activeMerchantId,
+  );
+  const [activeBranchId, setActiveBranchId] = useState<string>(
+    initialMerchantState.activeBranchId,
+  );
+  const [rememberedLogin, setRememberedLogin] =
+    useState<RememberedLoginContext | null>(loadInitialRememberedLogin);
+  const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(
+    loadInitialRolePermissions,
   );
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(
     loadInitialLastBackupAt,
@@ -2211,6 +2744,45 @@ export function useMasterStore() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(MERCHANTS_STORAGE_KEY, JSON.stringify(merchants));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [merchants]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_MERCHANT_ID_STORAGE_KEY, activeMerchantId);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [activeMerchantId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_BRANCH_ID_STORAGE_KEY, activeBranchId);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [activeBranchId]);
+
+  useEffect(() => {
+    try {
+      if (rememberedLogin) {
+        localStorage.setItem(
+          REMEMBERED_LOGIN_STORAGE_KEY,
+          JSON.stringify(rememberedLogin),
+        );
+      } else {
+        localStorage.removeItem(REMEMBERED_LOGIN_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [rememberedLogin]);
+
+  useEffect(() => {
+    try {
       if (lastBackupAt) {
         localStorage.setItem(LAST_BACKUP_AT_STORAGE_KEY, lastBackupAt);
       }
@@ -2248,6 +2820,17 @@ export function useMasterStore() {
     };
   }, [themeSettings]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        ROLE_PERMISSIONS_STORAGE_KEY,
+        JSON.stringify(rolePermissions),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [rolePermissions]);
+
   return {
     categories,
     setCategories,
@@ -2267,6 +2850,16 @@ export function useMasterStore() {
     setStaffList,
     activeStaffId,
     setActiveStaffId,
+    merchants,
+    setMerchants,
+    activeMerchantId,
+    setActiveMerchantId,
+    activeBranchId,
+    setActiveBranchId,
+    rememberedLogin,
+    setRememberedLogin,
+    rolePermissions,
+    setRolePermissions,
     lastBackupAt,
     setLastBackupAt,
     themeSettings,

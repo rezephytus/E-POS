@@ -1,17 +1,24 @@
 import {AnimatePresence, motion} from 'motion/react';
-import {useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
 import {
   IoArrowBack,
   IoCameraOutline,
+  IoCheckmarkCircle,
   IoChevronForward,
+  IoClose,
   IoColorPaletteOutline,
+  IoEllipseOutline,
+  IoEyeOffOutline,
+  IoEyeOutline,
   IoHelpCircleOutline,
+  IoLockClosedOutline,
   IoLogOutOutline,
   IoPeopleOutline,
   IoPersonOutline,
   IoRefreshOutline,
   IoServerOutline,
   IoSettingsOutline,
+  IoStorefrontOutline,
   IoTrashOutline,
 } from 'react-icons/io5';
 import {
@@ -19,22 +26,32 @@ import {
   SURFACE_THEME_OPTIONS,
   getSystemPrefersDark,
   resolveEffectiveAccentTokens,
+  validatePasswordRules,
   type EposBackupData,
+  type MerchantAccount,
   type PaperSize,
   type PdfExportSettings,
+  type RolePermissionSet,
+  type RolePermissionsMap,
   type StaffMember,
+  type StaffRole,
   type ThemeSettings,
   type UserProfile,
 } from '../data/masterDataStore.ts';
+import {useHardwareBack} from '../utils/hardwareBack.ts';
 import type {ConfirmDialogState} from './ConfirmDialog.tsx';
 import SettingsBackupSection from './SettingsBackupSection.tsx';
 import SettingsStaffSection from './SettingsStaffSection.tsx';
+import SettingsStoreSection from './SettingsStoreSection.tsx';
 import SettingsTemplateReportSection from './SettingsTemplateReportSection.tsx';
 import SettingsThemesSection from './SettingsThemesSection.tsx';
+import {usePWAInstall} from '../hooks/usePWAInstall.ts';
+import {PWAInstallButton} from './PWAInstallControl.tsx';
 import type {ToastTone} from './ToastContainer.tsx';
 
 export type SettingsSectionId =
   | 'profile'
+  | 'store'
   | 'template-report'
   | 'themes'
   | 'staff'
@@ -52,8 +69,17 @@ interface SettingsViewProps {
   onSaveThemeSettings: (next: ThemeSettings) => void;
   staffList: StaffMember[];
   activeStaffId: string;
+  activeRole: StaffRole;
+  effectivePermissions: RolePermissionSet;
+  rolePermissions: RolePermissionsMap;
+  onSaveRolePermissions: (next: RolePermissionsMap) => void;
+  merchants: MerchantAccount[];
+  activeMerchantId: string;
+  activeBranchId: string;
+  onSaveMerchants: (next: MerchantAccount[]) => void;
+  onSelectMerchant: (merchantId: string) => void;
+  onSelectBranch: (branchId: string) => void;
   onSaveStaffList: (nextList: StaffMember[], nextActiveId?: string) => void;
-  onSwitchActiveStaff: (staffId: string) => void;
   backupData: EposBackupData;
   lastBackupAt: string | null;
   onBackupCompleted: (isoTimestamp: string) => void;
@@ -72,7 +98,12 @@ const SECTION_HEADER_META: Record<
 > = {
   profile: {
     title: 'Profile Setting',
-    subtitle: 'Ubah foto profil, username, nomor telepon, dan email Anda.',
+    subtitle:
+      'Ubah foto profil, username, nomor telepon, email, dan kata sandi Anda.',
+  },
+  store: {
+    title: 'Store Management',
+    subtitle: 'Kelola nama usaha, kode merchant, dan daftar cabang toko.',
   },
   'template-report': {
     title: 'Template Report',
@@ -85,7 +116,7 @@ const SECTION_HEADER_META: Record<
       'Pilih mode tampilan, ikuti sistem perangkat, dan atur warna aksen kustom.',
   },
   staff: {
-    title: 'Management Staff',
+    title: 'Staff Management',
     subtitle: 'Kelola akun Owner, Manager, Admin, dan Kasir.',
   },
   'backup-restore': {
@@ -114,6 +145,8 @@ export function SettingsBackHeader({
     switch (activeSection) {
       case 'profile':
         return <IoSettingsOutline className="h-5 w-5" aria-hidden="true" />;
+      case 'store':
+        return <IoStorefrontOutline className="h-5 w-5" aria-hidden="true" />;
       case 'template-report':
         return <PaperGearIcon className="h-5 w-5" />;
       case 'themes':
@@ -127,7 +160,7 @@ export function SettingsBackHeader({
 
   return (
     <div className="mx-auto max-w-2xl space-y-2 px-4 pb-3 sm:px-6">
-      <div className="flex h-9 items-center">
+      <div className="desktop-back-only flex h-9 items-center">
         <button
           type="button"
           onClick={onBack}
@@ -234,8 +267,17 @@ export default function SettingsView({
   onSaveThemeSettings,
   staffList,
   activeStaffId,
+  activeRole,
+  effectivePermissions,
+  rolePermissions,
+  onSaveRolePermissions,
+  merchants,
+  activeMerchantId,
+  activeBranchId,
+  onSaveMerchants,
+  onSelectMerchant,
+  onSelectBranch,
   onSaveStaffList,
-  onSwitchActiveStaff,
   backupData,
   lastBackupAt,
   onBackupCompleted,
@@ -250,7 +292,32 @@ export default function SettingsView({
   const [draft, setDraft] = useState<PdfExportSettings>(pdfSettings);
   const [profileDraft, setProfileDraft] = useState<UserProfile>(userProfile);
   const [systemPrefersDark, setSystemPrefersDark] = useState(getSystemPrefersDark);
+  const {isInstalled: isPwaInstalled} = usePWAInstall();
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const skipProfileDraftResetRef = useRef(false);
+
+  // Popup Ubah Kata Sandi
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [oldPasswordDraft, setOldPasswordDraft] = useState('');
+  const [newPasswordDraft, setNewPasswordDraft] = useState('');
+  const [confirmPasswordDraft, setConfirmPasswordDraft] = useState('');
+  const [showOldPassword, setShowOldPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [passwordFormError, setPasswordFormError] = useState('');
+
+  const closePasswordModal = useCallback(() => {
+    setPasswordModalOpen(false);
+    setOldPasswordDraft('');
+    setNewPasswordDraft('');
+    setConfirmPasswordDraft('');
+    setShowOldPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setPasswordFormError('');
+  }, []);
+
+  useHardwareBack(passwordModalOpen, closePasswordModal, 20);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -263,8 +330,42 @@ export default function SettingsView({
   }, [pdfSettings]);
 
   useEffect(() => {
+    if (skipProfileDraftResetRef.current) {
+      skipProfileDraftResetRef.current = false;
+      setProfileDraft((prev) => ({
+        ...prev,
+        password: userProfile.password ?? '',
+      }));
+      return;
+    }
     setProfileDraft(userProfile);
   }, [userProfile]);
+
+  useEffect(() => {
+    if (activeSection !== 'profile' && passwordModalOpen) {
+      closePasswordModal();
+    }
+  }, [activeSection, passwordModalOpen, closePasswordModal]);
+
+  useEffect(() => {
+    if (!passwordModalOpen) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closePasswordModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [passwordModalOpen, closePasswordModal]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -343,13 +444,100 @@ export default function SettingsView({
       : activeSurfaceOption.label;
   const activeAccentOption = resolveEffectiveAccentTokens(themeSettings);
 
+  const activeMerchant =
+    merchants.find((m) => m.id === activeMerchantId) ?? merchants[0] ?? null;
+  const activeBranch =
+    activeBranchId === ''
+      ? null
+      : activeMerchant?.branches.find((b) => b.id === activeBranchId) ??
+        activeMerchant?.branches[0] ??
+        null;
+  const merchantStaffList = activeMerchant
+    ? staffList.filter(
+        (m) => m.role === 'owner' || m.merchantId === activeMerchant.id,
+      )
+    : staffList;
+
   const activeStaffMember =
     staffList.find((m) => m.id === activeStaffId) ?? staffList[0] ?? null;
   const activeRoleLabel =
     STAFF_ROLE_OPTIONS.find((r) => r.id === activeStaffMember?.role)?.label ??
     'Owner';
   const primaryOwner =
-    staffList.find((m) => m.role === 'owner') ?? staffList[0] ?? null;
+    merchantStaffList.find((m) => m.role === 'owner') ??
+    staffList.find((m) => m.role === 'owner') ??
+    staffList[0] ??
+    null;
+
+  const savedPassword =
+    activeStaffMember?.password ?? userProfile.password ?? '';
+  const hasExistingPassword = savedPassword.length > 0;
+  const passwordRules = validatePasswordRules(newPasswordDraft);
+  const isConfirmMismatch =
+    confirmPasswordDraft.length > 0 &&
+    confirmPasswordDraft !== newPasswordDraft;
+  const isConfirmMatch =
+    confirmPasswordDraft.length > 0 &&
+    confirmPasswordDraft === newPasswordDraft;
+
+  const openPasswordModal = () => {
+    setOldPasswordDraft('');
+    setNewPasswordDraft('');
+    setConfirmPasswordDraft('');
+    setShowOldPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setPasswordFormError('');
+    setPasswordModalOpen(true);
+  };
+
+  const handleSavePassword = (e: FormEvent) => {
+    e.preventDefault();
+    setPasswordFormError('');
+
+    if (hasExistingPassword && oldPasswordDraft !== savedPassword) {
+      setPasswordFormError('Kata sandi lama tidak cocok.');
+      onNotify('Kata sandi lama tidak cocok', 'error');
+      return;
+    }
+
+    if (!passwordRules.isValid) {
+      setPasswordFormError(
+        'Kata sandi baru belum memenuhi semua syarat keamanan.',
+      );
+      onNotify(
+        'Kata sandi harus min. 8 karakter dengan huruf besar, huruf kecil, angka, dan simbol',
+        'error',
+      );
+      return;
+    }
+
+    if (confirmPasswordDraft !== newPasswordDraft) {
+      setPasswordFormError('Konfirmasi kata sandi tidak cocok.');
+      onNotify('Konfirmasi kata sandi tidak cocok', 'error');
+      return;
+    }
+
+    if (hasExistingPassword && newPasswordDraft === savedPassword) {
+      setPasswordFormError(
+        'Kata sandi baru harus berbeda dari kata sandi sebelumnya.',
+      );
+      onNotify('Gunakan kata sandi baru yang berbeda', 'error');
+      return;
+    }
+
+    skipProfileDraftResetRef.current = true;
+    onSaveUserProfile({
+      ...userProfile,
+      password: newPasswordDraft,
+    });
+    setProfileDraft((prev) => ({
+      ...prev,
+      password: newPasswordDraft,
+    }));
+    closePasswordModal();
+    onNotify('Kata sandi berhasil diperbarui', 'success');
+  };
 
   return (
     <section
@@ -412,147 +600,220 @@ export default function SettingsView({
               </button>
             </div>
 
-            {/* Menu Pengaturan Lainnya (Terpisah dari Profil) */}
-            <div className="space-y-3 border-t border-line/10 pt-5">
-              <button
-                type="button"
-                onClick={() => onSelectSection('template-report')}
-                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
-                  <PaperGearIcon className="h-6 w-6" />
-                </div>
+            {/* System Section */}
+            {(effectivePermissions.storeManagement ||
+              effectivePermissions.staffManagement ||
+              effectivePermissions.backupRestore ||
+              effectivePermissions.templateReport) && (
+              <div className="space-y-2.5 border-t border-line/10 pt-5">
+                <p className="px-1 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
+                  System
+                </p>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-bold text-ink">
-                      Template Report
-                    </span>
-                    <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
-                      {activePaperLabel}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
-                    {pdfSettings.weeklyTemplate || pdfSettings.monthlyTemplate
-                      ? [
-                          pdfSettings.weeklyTemplate
-                            ? `Mingguan: ${pdfSettings.weeklyTemplate.fileName}`
-                            : null,
-                          pdfSettings.monthlyTemplate
-                            ? `Bulanan: ${pdfSettings.monthlyTemplate.fileName}`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      : 'Atur kop, ukuran kertas, margin & upload template Excel/CSV/PDF Mingguan & Bulanan.'}
-                  </p>
-                </div>
+                {effectivePermissions.storeManagement && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('store')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <IoStorefrontOutline
+                        className="h-6 w-6"
+                        aria-hidden="true"
+                      />
+                    </div>
 
-                <IoChevronForward
-                  className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                  aria-hidden="true"
-                />
-              </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Store Management
+                        </span>
+                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3 tabular-nums">
+                          {activeMerchant?.branches.length ?? 0} Cabang
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">
+                        {activeMerchant?.name ?? 'Usaha E·POS'} ·{' '}
+                        {activeBranchId === ''
+                          ? 'Semua Cabang'
+                          : activeBranch?.name ?? 'Cabang Pusat'}
+                      </p>
+                    </div>
 
-              <button
-                type="button"
-                onClick={() => onSelectSection('themes')}
-                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
-                  <IoColorPaletteOutline className="h-6 w-6" aria-hidden="true" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-bold text-ink">
-                      Themes
-                    </span>
-                    <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
-                      {activeSurfaceOption.label}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-ink-muted">
-                    <span
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
                       aria-hidden="true"
-                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-line/20"
-                      style={{backgroundColor: activeAccentOption.hex}}
                     />
-                    <span className="truncate">
-                      {surfaceSummaryLabel} · Aksen {activeAccentOption.label}
-                    </span>
-                  </p>
-                </div>
+                  </button>
+                )}
 
-                <IoChevronForward
-                  className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                  aria-hidden="true"
-                />
-              </button>
+                {effectivePermissions.staffManagement && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('staff')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <IoPeopleOutline className="h-6 w-6" aria-hidden="true" />
+                    </div>
 
-              <button
-                type="button"
-                onClick={() => onSelectSection('staff')}
-                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
-                  <IoPeopleOutline className="h-6 w-6" aria-hidden="true" />
-                </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Staff Management
+                        </span>
+                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3 tabular-nums">
+                          {activeRole === 'owner'
+                            ? `${staffList.length} Akun`
+                            : `${merchantStaffList.length} Akun`}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">
+                        Owner: {primaryOwner?.name ?? 'Kasir E·POS'} · Aktif:{' '}
+                        {activeStaffMember?.name ?? '-'} ({activeRoleLabel})
+                      </p>
+                    </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-bold text-ink">
-                      Management Staff
-                    </span>
-                    <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3 tabular-nums">
-                      {staffList.length} Akun
-                    </span>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-ink-muted">
-                    Owner: {primaryOwner?.name ?? 'Kasir E·POS'} · Aktif:{' '}
-                    {activeStaffMember?.name ?? '-'} ({activeRoleLabel})
-                  </p>
-                </div>
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
 
-                <IoChevronForward
-                  className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                  aria-hidden="true"
-                />
-              </button>
+                {effectivePermissions.backupRestore && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('backup-restore')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <IoServerOutline className="h-6 w-6" aria-hidden="true" />
+                    </div>
 
-              <button
-                type="button"
-                onClick={() => onSelectSection('backup-restore')}
-                className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
-                  <IoServerOutline className="h-6 w-6" aria-hidden="true" />
-                </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Backup & Restore
+                        </span>
+                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
+                          JSON
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">
+                        {backupData.products.length} produk ·{' '}
+                        {backupData.transactions.length} transaksi · Ekspor &
+                        pulihkan data toko.
+                      </p>
+                    </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-bold text-ink">
-                      Backup & Restore
-                    </span>
-                    <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
-                      JSON
-                    </span>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-ink-muted">
-                    {backupData.products.length} produk ·{' '}
-                    {backupData.transactions.length} transaksi · Ekspor & pulihkan data toko.
-                  </p>
-                </div>
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
 
-                <IoChevronForward
-                  className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
+                {effectivePermissions.templateReport && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('template-report')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <PaperGearIcon className="h-6 w-6" />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Template Report
+                        </span>
+                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
+                          {activePaperLabel}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
+                        {pdfSettings.weeklyTemplate ||
+                        pdfSettings.monthlyTemplate
+                          ? [
+                              pdfSettings.weeklyTemplate
+                                ? `Mingguan: ${pdfSettings.weeklyTemplate.fileName}`
+                                : null,
+                              pdfSettings.monthlyTemplate
+                                ? `Bulanan: ${pdfSettings.monthlyTemplate.fileName}`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : 'Atur kop, ukuran kertas, margin & upload template Excel/CSV/PDF Mingguan & Bulanan.'}
+                      </p>
+                    </div>
+
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Personalize Section */}
+            {(effectivePermissions.themes || !isPwaInstalled) && (
+              <div className="space-y-2.5 border-t border-line/10 pt-5">
+                <p className="px-1 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
+                  Personalize
+                </p>
+
+                {effectivePermissions.themes && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('themes')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <IoColorPaletteOutline
+                        className="h-6 w-6"
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Themes
+                        </span>
+                        <span className="shrink-0 rounded-md border border-line/10 bg-line/[0.05] px-1.5 py-0.5 text-[10px] font-semibold text-ink-3">
+                          {activeSurfaceOption.label}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-ink-muted">
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-line/20"
+                          style={{backgroundColor: activeAccentOption.hex}}
+                        />
+                        <span className="truncate">
+                          {surfaceSummaryLabel} · Aksen{' '}
+                          {activeAccentOption.label}
+                        </span>
+                      </p>
+                    </div>
+
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+
+                <PWAInstallButton variant="card" />
+              </div>
+            )}
 
             {/* Logout Button */}
-            <div className="pt-2">
+            <div className="border-t border-line/10 pt-4">
               <button
                 type="button"
                 onClick={onLogout}
@@ -695,6 +956,30 @@ export default function SettingsView({
                 </div>
               </div>
 
+              {/* Ubah Kata Sandi */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-line/15 bg-surface/65 p-4 backdrop-blur-[10px] backdrop-saturate-150">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+                    <IoLockClosedOutline className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-ink">Kata Sandi</p>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      {hasExistingPassword
+                        ? 'Kata sandi akun sudah aktif.'
+                        : 'Atur kata sandi untuk keamanan akun.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={openPasswordModal}
+                  className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-accent/45 bg-accent/15 px-3.5 py-2 text-xs font-semibold text-accent transition-colors hover:bg-accent/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <span>Ubah Kata Sandi</span>
+                </button>
+              </div>
+
               <button
                 type="submit"
                 className="min-h-[46px] w-full cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-on-accent transition-colors hover:bg-accent-hover"
@@ -716,6 +1001,27 @@ export default function SettingsView({
               onNotify={onNotify}
             />
           </motion.div>
+        ) : activeSection === 'store' ? (
+          <motion.div
+            key="settings-store"
+            initial={{opacity: 0, x: 14}}
+            animate={{opacity: 1, x: 0, transition: {duration: 0.16, ease: [0.22, 1, 0.36, 1]}}}
+            exit={{opacity: 0, x: 10, transition: {duration: 0.08, ease: 'easeIn'}}}
+          >
+            <SettingsStoreSection
+              merchants={merchants}
+              activeMerchantId={activeMerchantId}
+              activeBranchId={activeBranchId}
+              activeRole={activeRole}
+              staffList={staffList}
+              onSaveMerchants={onSaveMerchants}
+              onSaveStaffList={onSaveStaffList}
+              onSelectMerchant={onSelectMerchant}
+              onSelectBranch={onSelectBranch}
+              onRequestConfirm={onRequestConfirm}
+              onNotify={onNotify}
+            />
+          </motion.div>
         ) : activeSection === 'staff' ? (
           <motion.div
             key="settings-staff"
@@ -726,8 +1032,12 @@ export default function SettingsView({
             <SettingsStaffSection
               staffList={staffList}
               activeStaffId={activeStaffId}
+              activeRole={activeRole}
+              merchants={merchants}
+              activeMerchantId={activeMerchantId}
+              rolePermissions={rolePermissions}
+              onSaveRolePermissions={onSaveRolePermissions}
               onSaveStaffList={onSaveStaffList}
-              onSwitchActiveStaff={onSwitchActiveStaff}
               roleInfoOpen={staffRoleInfoOpen}
               onCloseRoleInfo={onCloseStaffRoleInfo}
               onRequestConfirm={onRequestConfirm}
@@ -769,6 +1079,273 @@ export default function SettingsView({
               onRequestConfirm={onRequestConfirm}
               onNotify={onNotify}
             />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Popup Ubah Kata Sandi */}
+      <AnimatePresence>
+        {passwordModalOpen && (
+          <motion.div
+            key="change-password-modal"
+            initial={{opacity: 0}}
+            animate={{opacity: 1}}
+            exit={{opacity: 0}}
+            transition={{duration: 0.16}}
+            className="fixed inset-0 z-50 flex items-center justify-center overscroll-none bg-black/30 p-4 backdrop-blur-[10px] dark:bg-black/45"
+            onClick={closePasswordModal}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="change-password-modal-title"
+              initial={{opacity: 0, scale: 0.96, y: 8}}
+              animate={{opacity: 1, scale: 1, y: 0}}
+              exit={{opacity: 0, scale: 0.96, y: 8}}
+              transition={{duration: 0.18, ease: [0.16, 1, 0.3, 1]}}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-line/15 bg-surface/68 p-5 shadow-2xl backdrop-blur-[10px] backdrop-saturate-150"
+            >
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent">
+                    <IoLockClosedOutline className="h-4 w-4" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2
+                      id="change-password-modal-title"
+                      className="text-base font-bold text-ink"
+                    >
+                      Ubah Kata Sandi
+                    </h2>
+                    <p className="text-[11px] text-ink-muted">
+                      Buat kata sandi yang kuat untuk akun Anda.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closePasswordModal}
+                  aria-label="Tutup popup ubah kata sandi"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-line/15 text-ink-3 transition-colors hover:bg-line/[0.08] hover:text-ink"
+                >
+                  <IoClose className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSavePassword} noValidate className="space-y-4">
+                {hasExistingPassword && (
+                  <div>
+                    <label
+                      htmlFor="profile-old-password"
+                      className="mb-1.5 block text-xs font-medium text-ink-3"
+                    >
+                      Kata Sandi Lama
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="profile-old-password"
+                        type={showOldPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={oldPasswordDraft}
+                        onChange={(e) => {
+                          setOldPasswordDraft(e.target.value);
+                          if (passwordFormError) setPasswordFormError('');
+                        }}
+                        placeholder="Masukkan kata sandi saat ini"
+                        className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 pl-3.5 pr-11 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] focus:border-accent focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowOldPassword((prev) => !prev)}
+                        aria-label={
+                          showOldPassword
+                            ? 'Sembunyikan kata sandi lama'
+                            : 'Tampilkan kata sandi lama'
+                        }
+                        className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center text-ink-muted transition-colors hover:text-ink"
+                      >
+                        {showOldPassword ? (
+                          <IoEyeOffOutline className="h-5 w-5" aria-hidden="true" />
+                        ) : (
+                          <IoEyeOutline className="h-5 w-5" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="profile-new-password"
+                    className="mb-1.5 block text-xs font-medium text-ink-3"
+                  >
+                    Kata Sandi Baru
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="profile-new-password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      autoFocus
+                      value={newPasswordDraft}
+                      onChange={(e) => {
+                        setNewPasswordDraft(e.target.value);
+                        if (passwordFormError) setPasswordFormError('');
+                      }}
+                      placeholder="Masukkan kata sandi baru"
+                      className="h-11 w-full rounded-xl border border-line/15 bg-canvas/55 pl-3.5 pr-11 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] focus:border-accent focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      aria-label={
+                        showNewPassword
+                          ? 'Sembunyikan kata sandi baru'
+                          : 'Tampilkan kata sandi baru'
+                      }
+                      className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center text-ink-muted transition-colors hover:text-ink"
+                    >
+                      {showNewPassword ? (
+                        <IoEyeOffOutline className="h-5 w-5" aria-hidden="true" />
+                      ) : (
+                        <IoEyeOutline className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Checklist Syarat Kata Sandi */}
+                  <div className="mt-2.5 space-y-1.5 rounded-xl border border-line/10 bg-canvas/45 p-3">
+                    <p className="text-[11px] font-semibold text-ink-3">
+                      Syarat kata sandi:
+                    </p>
+                    <ul className="space-y-1 text-xs">
+                      {[
+                        {
+                          ok: passwordRules.minLength,
+                          label: 'Minimal 8 karakter',
+                        },
+                        {
+                          ok: passwordRules.hasUppercase,
+                          label: 'Huruf Kapital (A–Z)',
+                        },
+                        {
+                          ok: passwordRules.hasLowercase,
+                          label: 'Huruf kecil (a–z)',
+                        },
+                        {
+                          ok: passwordRules.hasNumber,
+                          label: 'Angka (0–9)',
+                        },
+                        {
+                          ok: passwordRules.hasSymbol,
+                          label: 'Symbol (contoh: ! @ # $ % & *)',
+                        },
+                      ].map((rule) => (
+                        <li
+                          key={rule.label}
+                          className={`flex items-center gap-2 transition-colors ${
+                            rule.ok
+                              ? 'font-medium text-emerald-600 dark:text-emerald-400'
+                              : 'text-ink-muted'
+                          }`}
+                        >
+                          {rule.ok ? (
+                            <IoCheckmarkCircle
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <IoEllipseOutline
+                              className="h-4 w-4 shrink-0 opacity-60"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>{rule.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="profile-confirm-password"
+                    className="mb-1.5 block text-xs font-medium text-ink-3"
+                  >
+                    Konfirmasi Kata Sandi
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="profile-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={confirmPasswordDraft}
+                      onChange={(e) => {
+                        setConfirmPasswordDraft(e.target.value);
+                        if (passwordFormError) setPasswordFormError('');
+                      }}
+                      placeholder="Ulangi kata sandi baru"
+                      className={`h-11 w-full rounded-xl border bg-canvas/55 pl-3.5 pr-11 text-sm text-ink placeholder:text-ink-subtle backdrop-blur-[10px] focus:outline-none ${
+                        isConfirmMismatch
+                          ? 'border-rose-500/60 focus:border-rose-500'
+                          : 'border-line/15 focus:border-accent'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-label={
+                        showConfirmPassword
+                          ? 'Sembunyikan konfirmasi kata sandi'
+                          : 'Tampilkan konfirmasi kata sandi'
+                      }
+                      className="absolute inset-y-0 right-0 flex w-11 cursor-pointer items-center justify-center text-ink-muted transition-colors hover:text-ink"
+                    >
+                      {showConfirmPassword ? (
+                        <IoEyeOffOutline className="h-5 w-5" aria-hidden="true" />
+                      ) : (
+                        <IoEyeOutline className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+
+                  {isConfirmMismatch && (
+                    <p className="mt-1.5 text-xs font-medium text-rose-500">
+                      Konfirmasi kata sandi belum cocok.
+                    </p>
+                  )}
+                  {isConfirmMatch && (
+                    <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      <IoCheckmarkCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Konfirmasi kata sandi cocok.</span>
+                    </p>
+                  )}
+                </div>
+
+                {passwordFormError && (
+                  <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {passwordFormError}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={closePasswordModal}
+                    className="min-h-[44px] flex-1 cursor-pointer rounded-xl border border-line/15 px-4 py-2 text-xs font-semibold text-ink-2 transition-colors hover:bg-line/[0.06]"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="min-h-[44px] flex-1 cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-bold text-on-accent transition-colors hover:bg-accent-hover"
+                  >
+                    Simpan Kata Sandi
+                  </button>
+                </div>
+              </form>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

@@ -537,7 +537,7 @@ export function HomeHeader({
 export function HomePayLaterHeader({onBack}: {onBack: () => void}) {
   return (
     <div className="mx-auto max-w-2xl px-4 pb-2 sm:px-6">
-      <div className="flex h-9 items-center">
+      <div className="desktop-back-only flex h-9 items-center">
         <button
           type="button"
           onClick={onBack}

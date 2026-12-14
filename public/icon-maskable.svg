@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="epos-mask-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1117" />
+      <stop offset="100%" stop-color="#05080b" />
+    </linearGradient>
+    <linearGradient id="epos-mask-bolt" x1="25%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#5ce0ff" />
+      <stop offset="55%" stop-color="#07b1db" />
+      <stop offset="100%" stop-color="#048eb2" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#epos-mask-bg)" />
+  <g transform="translate(256 256) scale(0.72) translate(-256 -256)">
+    <path
+      d="M284 96L144 278h104l-24 138 144-184H264l20-136z"
+      fill="url(#epos-mask-bolt)"
+    />
+  </g>
+</svg>

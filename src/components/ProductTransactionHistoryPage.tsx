@@ -212,7 +212,7 @@ export default function ProductTransactionHistoryPage({
       {!hideTopHeader && (
         <>
           {/* Tombol Kembali */}
-          <div className="flex items-center">
+          <div className="desktop-back-only flex items-center">
             <button
               type="button"
               onClick={onBack}

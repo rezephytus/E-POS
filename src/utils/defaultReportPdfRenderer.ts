@@ -43,6 +43,7 @@ interface DayColumnInfo {
   dayShort: string;
   dateShort: string;
   dayNum: string;
+  isSunday: boolean;
 }
 
 interface ProductMatrixRow {
@@ -89,8 +90,8 @@ const ID_MONTH_FULL = [
   'Desember',
 ];
 
-const HEADER_FILL: [number, number, number] = [0, 162, 232];
-const TOTAL_FILL: [number, number, number] = [226, 232, 240];
+const HEADER_FILL: [number, number, number] = [0, 176, 240];
+const TOTAL_FILL: [number, number, number] = [220, 223, 228];
 const BORDER_DARK: [number, number, number] = [20, 24, 30];
 
 const MARGIN_MAP = {narrow: 7, normal: 11, wide: 16} as const;
@@ -281,22 +282,74 @@ function drawAccountingRp(
   fontSize: number,
   bold: boolean,
 ) {
+  const padX = Math.min(0.95, width * 0.08);
+  const numText = formatDotInt(amount);
   doc.setFont('helvetica', bold ? 'bold' : 'normal');
-  doc.setFontSize(fontSize);
   doc.setTextColor(15, 20, 26);
 
-  const numText = formatDotInt(amount);
+  doc.setFontSize(fontSize);
   const rpWidth = doc.getTextWidth('Rp.');
   const numWidth = doc.getTextWidth(numText);
 
-  if (rpWidth + numWidth + 2.4 <= width) {
-    doc.text('Rp.', x + 1, yBaseline);
-    doc.text(numText, x + width - 1, yBaseline, {align: 'right'});
-  } else {
-    const compactSize = Math.max(4.5, fontSize - 0.8);
-    doc.setFontSize(compactSize);
-    doc.text(`Rp.${numText}`, x + width - 0.8, yBaseline, {align: 'right'});
+  if (rpWidth + numWidth + padX * 2 + 1.0 <= width) {
+    doc.text('Rp.', x + padX, yBaseline);
+    doc.text(numText, x + width - padX, yBaseline, {align: 'right'});
+    return;
   }
+
+  let size = fontSize - 0.35;
+  while (size >= 4.2) {
+    doc.setFontSize(size);
+    const rW = doc.getTextWidth('Rp.');
+    const nW = doc.getTextWidth(numText);
+    if (rW + nW + padX * 2 + 0.6 <= width) {
+      doc.text('Rp.', x + padX, yBaseline);
+      doc.text(numText, x + width - padX, yBaseline, {align: 'right'});
+      return;
+    }
+    size -= 0.35;
+  }
+
+  const compactSize = Math.max(4.0, fontSize - 1.1);
+  doc.setFontSize(compactSize);
+  doc.text(`Rp.${numText}`, x + width - 0.6, yBaseline, {align: 'right'});
+}
+
+function drawFittedSingleLineText(
+  doc: jsPDF,
+  text: string,
+  x: number,
+  yBaseline: number,
+  maxWidth: number,
+  baseFontSize: number,
+  minFontSize = 4.8,
+  bold = false,
+) {
+  doc.setFont('helvetica', bold ? 'bold' : 'normal');
+  doc.setTextColor(15, 20, 26);
+  let size = baseFontSize;
+  doc.setFontSize(size);
+
+  if (doc.getTextWidth(text) <= maxWidth) {
+    doc.text(text, x, yBaseline);
+    return;
+  }
+
+  while (size - 0.25 >= minFontSize) {
+    size -= 0.25;
+    doc.setFontSize(size);
+    if (doc.getTextWidth(text) <= maxWidth) {
+      doc.text(text, x, yBaseline);
+      return;
+    }
+  }
+
+  const ellipsis = '...';
+  let truncated = text;
+  while (truncated.length > 1 && doc.getTextWidth(`${truncated}${ellipsis}`) > maxWidth) {
+    truncated = truncated.slice(0, -1);
+  }
+  doc.text(truncated.length < text.length ? `${truncated}${ellipsis}` : truncated, x, yBaseline);
 }
 
 function buildPeriodRange(params: {
@@ -359,6 +412,7 @@ function buildPeriodRange(params: {
       dayShort: ID_DAY_SHORT[cursor.getDay()] ?? '',
       dateShort: `${dd}-${mmShort}`,
       dayNum: dd,
+      isSunday: cursor.getDay() === 0,
     });
     cursor.setDate(cursor.getDate() + 1);
   }
@@ -466,8 +520,8 @@ function drawCenteredMatrixHeader(
   if (storeLogoDataUrl && storeLogoDataUrl.startsWith('data:image/')) {
     try {
       const ratio = storeLogoAspectRatio || 1;
-      const maxH = 12.5;
-      const maxW = 28;
+      const maxH = 11.5;
+      const maxW = 26;
       let drawW = maxH * ratio;
       let drawH = maxH;
       if (drawW > maxW) {
@@ -476,39 +530,82 @@ function drawCenteredMatrixHeader(
       }
       const imgFmt = storeLogoDataUrl.includes('image/png') ? 'PNG' : 'JPEG';
       doc.addImage(storeLogoDataUrl, imgFmt, margin, startY, drawW, drawH);
-      logoBottomY = startY + drawH + 1.5;
+      logoBottomY = startY + drawH + 1.2;
     } catch {
       // Ignore malformed logo
     }
   }
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(8.8);
   doc.setTextColor(20, 24, 30);
-  doc.text(titleLine, centerX, y + 3.2, {align: 'center'});
-  y += 4.8;
+  doc.text(titleLine, centerX, y + 2.8, {align: 'center'});
+  y += 4.3;
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13.5);
   doc.setTextColor(15, 20, 26);
-  doc.text(storeName.toUpperCase(), centerX, y + 4, {align: 'center'});
-  y += 5.4;
+  doc.text(storeName.toUpperCase(), centerX, y + 3.8, {align: 'center'});
+  y += 4.9;
 
   if (storeAddress) {
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.6);
     doc.setTextColor(75, 85, 99);
-    doc.text(storeAddress, centerX, y + 2.5, {align: 'center'});
-    y += 3.8;
+    doc.text(storeAddress, centerX, y + 2.3, {align: 'center'});
+    y += 3.5;
   }
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.2);
+  doc.setFontSize(7.8);
   doc.setTextColor(25, 30, 38);
-  doc.text(periodLine, centerX, y + 2.8, {align: 'center'});
-  y += 4.5;
+  doc.text(periodLine, centerX, y + 2.5, {align: 'center'});
+  y += 3.9;
 
-  return Math.max(y, logoBottomY) + 1.5;
+  return Math.max(y, logoBottomY) + 1.2;
+}
+
+function estimateBottomNotesAndSignatureHeight(
+  doc: jsPDF,
+  params: {
+    margin: number;
+    pageWidth: number;
+    summaryLines?: Array<{label: string; value: string; boldValue?: boolean; currencyPrefix?: boolean}>;
+    noteLines?: string[];
+    signatoryTitle: string;
+  },
+): number {
+  const {margin, pageWidth, summaryLines, noteLines, signatoryTitle} = params;
+  const maxLeftW = Math.max(60, pageWidth - margin * 2 - 64);
+
+  let leftH = 0;
+  if (summaryLines && summaryLines.length > 0) {
+    leftH += 4.8;
+    const valueX = margin + 39;
+    const maxValueW = Math.max(40, pageWidth - margin - 65 - valueX);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.3);
+    for (const item of summaryLines) {
+      const wrapped = doc.splitTextToSize(item.value || '-', maxValueW) as string[];
+      leftH += Math.max(1, wrapped.length) * 3.8;
+    }
+    leftH += 3.5;
+  }
+
+  leftH += 4.6; // "Catatan :"
+  if (noteLines && noteLines.length > 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.3);
+    let wrappedCount = 0;
+    for (const line of noteLines) {
+      const parts = doc.splitTextToSize(line, maxLeftW) as string[];
+      wrappedCount += Math.max(1, parts.length);
+    }
+    leftH += wrappedCount * 3.6 + 1;
+  }
+
+  const sigH = 18.5 + (signatoryTitle ? 2.4 : 0);
+  return Math.max(leftH, sigH);
 }
 
 function drawBottomNotesAndSignature(
@@ -520,7 +617,7 @@ function drawBottomNotesAndSignature(
     pageHeight: number;
     paperFormat: string | [number, number];
     orientation: 'portrait' | 'landscape';
-    summaryLines?: Array<{label: string; value: string; boldValue?: boolean}>;
+    summaryLines?: Array<{label: string; value: string; boldValue?: boolean; currencyPrefix?: boolean}>;
     noteLines?: string[];
     signatoryName: string;
     signatoryTitle: string;
@@ -549,73 +646,81 @@ function drawBottomNotesAndSignature(
   const wrappedNotes: string[] = [];
   if (noteLines && noteLines.length > 0) {
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.3);
     for (const line of noteLines) {
       const parts = doc.splitTextToSize(line, maxLeftW) as string[];
       wrappedNotes.push(...parts);
     }
   }
 
-  const summaryBlockH =
-    summaryLines && summaryLines.length > 0
-      ? 6 + summaryLines.length * 4.2 + 3
-      : 0;
-  const notesBlockH =
-    5 + (wrappedNotes.length > 0 ? wrappedNotes.length * 3.8 + 1 : 0);
-  const sigBlockH = 32;
-  const neededH = Math.max(summaryBlockH + notesBlockH, sigBlockH);
+  const neededH = estimateBottomNotesAndSignatureHeight(doc, {
+    margin,
+    pageWidth,
+    summaryLines,
+    noteLines,
+    signatoryTitle,
+  });
 
+  const footerReserve = showFooter && footerNote ? 4.5 : 1.5;
   let y = startY;
-  if (y + neededH > pageHeight - margin - 5) {
+  if (y + neededH > pageHeight - margin - footerReserve) {
     doc.addPage(paperFormat, orientation);
-    y = margin + 4;
+    y = margin + 3;
   }
 
   let leftY = y;
   if (summaryLines && summaryLines.length > 0) {
     doc.setFont('helvetica', 'bolditalic');
-    doc.setFontSize(8.2);
+    doc.setFontSize(7.8);
     doc.setTextColor(20, 24, 30);
-    doc.text('Ringkasan Penjualan :', margin, leftY + 3);
-    leftY += 5.2;
+    doc.text('Ringkasan Penjualan :', margin, leftY + 2.6);
+    leftY += 4.8;
 
-    const labelX = margin + 1;
-    const colonX = margin + 35;
-    const valueX = margin + 38;
+    const labelX = margin + 2;
+    const colonX = margin + 36;
+    const valueX = margin + 39;
     const maxValueW = Math.max(40, pageWidth - margin - 65 - valueX);
 
     for (const item of summaryLines) {
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.6);
-      doc.setTextColor(35, 42, 50);
-      doc.text(item.label, labelX, leftY + 2.6);
-      doc.text(':', colonX, leftY + 2.6);
+      doc.setFontSize(7.3);
+      doc.setTextColor(30, 36, 44);
+      doc.text(item.label, labelX, leftY + 2.4);
+      doc.text(':', colonX, leftY + 2.4);
 
       doc.setFont('helvetica', item.boldValue ? 'bold' : 'normal');
-      const wrapped = doc.splitTextToSize(item.value || '-', maxValueW);
-      doc.text(wrapped[0] || '-', valueX, leftY + 2.6);
-      leftY += 4.2;
+      if (item.currencyPrefix) {
+        doc.text('Rp', valueX, leftY + 2.4);
+        doc.text(item.value || '0', valueX + 12, leftY + 2.4);
+        leftY += 3.8;
+      } else {
+        const wrapped = doc.splitTextToSize(item.value || '-', maxValueW) as string[];
+        for (const wLine of wrapped) {
+          doc.text(wLine, valueX, leftY + 2.4);
+          leftY += 3.8;
+        }
+      }
     }
-    leftY += 3;
+    leftY += 3.5;
   }
 
   doc.setFont('helvetica', 'bolditalic');
-  doc.setFontSize(8.2);
+  doc.setFontSize(7.8);
   doc.setTextColor(20, 24, 30);
-  doc.text('Catatan :', margin, leftY + 3);
-  leftY += 5;
+  doc.text('Catatan :', margin, leftY + 2.6);
+  leftY += 4.6;
 
   if (wrappedNotes.length > 0) {
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.3);
     doc.setTextColor(40, 48, 58);
     for (const noteLine of wrappedNotes) {
-      if (leftY + 4 > pageHeight - margin - 6) {
+      if (leftY + 4 > pageHeight - margin - footerReserve) {
         doc.addPage(paperFormat, orientation);
         leftY = margin + 4;
       }
-      doc.text(noteLine, margin + 1, leftY + 2.4);
-      leftY += 3.8;
+      doc.text(noteLine, margin + 1.5, leftY + 2.2);
+      leftY += 3.6;
     }
   }
 
@@ -623,35 +728,37 @@ function drawBottomNotesAndSignature(
   const sigCenterX = pageWidth - margin - 28;
   let sigY = y;
 
-  const dateText = new Intl.DateTimeFormat('id-ID', {
+  const formattedDate = new Intl.DateTimeFormat('id-ID', {
     day: '2-digit',
     month: 'long',
     year: 'numeric',
   }).format(new Date());
+  const cityPrefix = roleSigConfig?.cityOrLocation?.trim();
+  const dateText = cityPrefix ? `${cityPrefix}, ${formattedDate}` : formattedDate;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2);
+  doc.setFontSize(7.8);
   doc.setTextColor(25, 30, 38);
-  doc.text(dateText, sigCenterX, sigY + 2.6, {align: 'center'});
-  sigY += 4;
+  doc.text(dateText, sigCenterX, sigY + 2.3, {align: 'center'});
+  sigY += 3.4;
 
-  doc.text('Dibuat Oleh,', sigCenterX, sigY + 2.6, {align: 'center'});
-  sigY += 3.8;
+  doc.text('Dibuat Oleh,', sigCenterX, sigY + 2.3, {align: 'center'});
+  sigY += 3.2;
 
   if (signatoryTitle) {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.6);
+    doc.setFontSize(7.2);
     doc.setTextColor(70, 78, 90);
-    doc.text(signatoryTitle, sigCenterX, sigY + 2.4, {align: 'center'});
-    sigY += 2.6;
+    doc.text(signatoryTitle, sigCenterX, sigY + 2.1, {align: 'center'});
+    sigY += 2.4;
   }
 
   const sigImgUrl = roleSigConfig?.signatureDataUrl;
-  const sigSpaceH = 13;
+  const sigSpaceH = 9.5;
   if (sigImgUrl && sigImgUrl.startsWith('data:image/')) {
     try {
       const ratio = roleSigConfig?.signatureAspectRatio || 2.3;
-      const maxImgW = 36;
+      const maxImgW = 34;
       let drawW = sigSpaceH * ratio;
       let drawH = sigSpaceH;
       if (drawW > maxImgW) {
@@ -666,18 +773,18 @@ function drawBottomNotesAndSignature(
       // Ignore malformed signature image
     }
   }
-  sigY += sigSpaceH + 2;
+  sigY += sigSpaceH + 1.2;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.0);
   doc.setTextColor(15, 20, 26);
-  doc.text(signatoryName, sigCenterX, sigY + 2.5, {align: 'center'});
+  doc.text(signatoryName, sigCenterX, sigY + 2.1, {align: 'center'});
 
   if (showFooter && footerNote) {
     doc.setFont('helvetica', 'italic');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.0);
     doc.setTextColor(130, 135, 145);
-    doc.text(footerNote, margin, pageHeight - Math.max(4, margin - 2));
+    doc.text(footerNote, margin, pageHeight - Math.max(3.2, margin - 2.8));
   }
 }
 
@@ -805,33 +912,40 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
     const sumSisa = rows.reduce((s, r) => s + r.sisaStock, 0);
 
     if (mode === 'mingguan') {
-      // ================= WEEKLY DUAL-MATRIX =================
+      // ================= WEEKLY DUAL-MATRIX (FIXED TEMPLATE DIMENSIONS) =================
       const dayCount = Math.max(1, days.length);
-      const dayFont = dayCount > 9 ? 5.8 : 6.8;
+      const dayFont = dayCount > 9 ? 5.6 : 6.5;
 
-      const noW = Math.min(9.5, contentWidth * 0.036);
-      const nameW = Math.min(46, contentWidth * 0.165);
-      const stockColW = Math.min(17, contentWidth * 0.062);
-      const totalPenjW = Math.min(24, contentWidth * 0.088);
-      const sisaW = Math.min(20, contentWidth * 0.072);
-      const usedFixedW = noW + nameW + stockColW * 3 + totalPenjW + sisaW;
-      const dayW = Math.max(8, (contentWidth - usedFixedW) / dayCount);
+      // Exact proportions matched from reference templates (289.90 mm baseline)
+      const noW = contentWidth * 0.02628;
+      const nameW = contentWidth * 0.14795;
+      const stockAwalW = contentWidth * 0.06278;
+      const stockMasukW = contentWidth * 0.07278;
+      const stockTotalW = contentWidth * 0.07271;
+      const dayGroupBudgetW = contentWidth * 0.50766;
+      const dayW = dayGroupBudgetW / dayCount;
+      const totalPenjW = contentWidth * 0.06044;
+      const sisaW = contentWidth * 0.0494;
 
       const t1Cols = [
         noW,
         nameW,
-        stockColW,
-        stockColW,
-        stockColW,
+        stockAwalW,
+        stockMasukW,
+        stockTotalW,
         ...days.map(() => dayW),
         totalPenjW,
         sisaW,
       ];
 
-      const headerTopH = 5.4;
-      const headerSubH = 7.4;
+      // Fixed row & header heights across all item counts
+      const headerTopH = 5.3;
+      const headerSubH = 5.3;
       const headerTotalH = headerTopH + headerSubH;
-      const rowH = 5.2;
+      const spacerGap = 1.05;
+      const rowH = 3.96;
+      const totalRowH = 5.1;
+      const tableGap = 2.8;
 
       const drawWeeklyT1Header = (atY: number) => {
         doc.setFillColor(...HEADER_FILL);
@@ -843,142 +957,172 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(15, 20, 26);
 
-        doc.setFontSize(7);
-        doc.text('NO', cx + noW / 2, atY + headerTotalH / 2 + 1, {
+        doc.setFontSize(6.8);
+        doc.text('NO', cx + noW / 2, atY + headerTotalH / 2 + 0.9, {
           align: 'center',
         });
         cx += noW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
-        doc.text('NAMA BARANG', cx + nameW / 2, atY + headerTotalH / 2 + 1, {
+        doc.text('NAMA BARANG', cx + nameW / 2, atY + headerTotalH / 2 + 0.9, {
           align: 'center',
         });
         cx += nameW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
-        const stockGroupW = stockColW * 3;
-        doc.text('STOCK', cx + stockGroupW / 2, atY + headerTopH * 0.68, {
+        const stockGroupW = stockAwalW + stockMasukW + stockTotalW;
+        doc.setFontSize(6.6);
+        doc.text('STOCK', cx + stockGroupW / 2, atY + headerTopH * 0.66, {
           align: 'center',
         });
         doc.line(cx, atY + headerTopH, cx + stockGroupW, atY + headerTopH);
-        const stockSubLabels = ['AWAL', 'MASUK', 'TOTAL'];
-        stockSubLabels.forEach((lbl, idx) => {
-          const subX = cx + idx * stockColW;
-          if (idx > 0) doc.line(subX, atY + headerTopH, subX, atY + headerTotalH);
-          doc.setFontSize(6.6);
+        const stockSubDefs = [
+          {label: 'AWAL', w: stockAwalW},
+          {label: 'MASUK', w: stockMasukW},
+          {label: 'TOTAL', w: stockTotalW},
+        ];
+        let subCursor = cx;
+        stockSubDefs.forEach((sub, idx) => {
+          if (idx > 0) {
+            doc.line(subCursor, atY + headerTopH, subCursor, atY + headerTotalH);
+          }
+          doc.setFontSize(6.4);
           doc.text(
-            lbl,
-            subX + stockColW / 2,
-            atY + headerTopH + headerSubH * 0.62,
+            sub.label,
+            subCursor + sub.w / 2,
+            atY + headerTopH + headerSubH * 0.64,
             {align: 'center'},
           );
+          subCursor += sub.w;
         });
         cx += stockGroupW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
         const salesGroupW = dayW * dayCount;
-        doc.setFontSize(7);
+        doc.setFontSize(6.8);
         doc.text(
           'PENJUALAN (Qty.)',
           cx + salesGroupW / 2,
-          atY + headerTopH * 0.68,
+          atY + headerTopH * 0.66,
           {align: 'center'},
         );
         doc.line(cx, atY + headerTopH, cx + salesGroupW, atY + headerTopH);
         days.forEach((d, idx) => {
           const subX = cx + idx * dayW;
           if (idx > 0) doc.line(subX, atY + headerTopH, subX, atY + headerTotalH);
-          doc.setFontSize(dayFont);
-          doc.text(d.dayShort, subX + dayW / 2, atY + headerTopH + 3.1, {
-            align: 'center',
-          });
-          doc.setFont('helvetica', 'normal');
-          doc.text(d.dateShort, subX + dayW / 2, atY + headerTopH + 6.1, {
-            align: 'center',
-          });
           doc.setFont('helvetica', 'bold');
+          doc.setFontSize(dayFont);
+          doc.text(d.dayShort, subX + dayW / 2, atY + headerTopH + 2.35, {
+            align: 'center',
+          });
+          doc.text(d.dateShort, subX + dayW / 2, atY + headerTopH + 4.8, {
+            align: 'center',
+          });
         });
         cx += salesGroupW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
-        doc.setFontSize(6.4);
-        doc.text('TOTAL', cx + totalPenjW / 2, atY + headerTotalH / 2 - 0.6, {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.0);
+        doc.text('TOTAL', cx + totalPenjW / 2, atY + headerTotalH / 2 - 0.5, {
           align: 'center',
         });
         doc.text(
           'PENJUALAN',
           cx + totalPenjW / 2,
-          atY + headerTotalH / 2 + 2.4,
+          atY + headerTotalH / 2 + 2.2,
           {align: 'center'},
         );
         cx += totalPenjW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
-        doc.text('SISA STOCK', cx + sisaW / 2, atY + headerTotalH / 2 + 1, {
+        doc.setFontSize(6.0);
+        doc.text('SISA STOCK', cx + sisaW / 2, atY + headerTotalH / 2 + 0.9, {
           align: 'center',
         });
 
         return atY + headerTotalH;
       };
 
-      y = drawWeeklyT1Header(y);
-
-      if (rows.length === 0) {
+      const closeWeeklySegment = (
+        segStartY: number,
+        segEndY: number,
+        cols: number[],
+        width: number,
+      ) => {
+        if (segEndY <= segStartY) return;
         doc.setDrawColor(...BORDER_DARK);
-        doc.setLineWidth(0.22);
-        doc.rect(sheetMargin, y, contentWidth, rowH, 'D');
-        doc.setFont('helvetica', 'italic');
-        doc.setFontSize(7.5);
-        doc.setTextColor(100, 110, 120);
-        doc.text(
-          'Belum ada produk pada kategori ini.',
-          sheetMargin + 3,
-          y + 3.6,
-        );
-        y += rowH;
-      } else {
-        for (const r of rows) {
-          if (y + rowH > pageHeight - sheetMargin - 12) {
-            doc.addPage(paperFormat, sheetOrientation);
-            y = drawWeeklyT1Header(sheetMargin);
-          }
-          doc.setDrawColor(...BORDER_DARK);
-          doc.setLineWidth(0.2);
-          doc.rect(sheetMargin, y, contentWidth, rowH, 'D');
+        doc.setLineWidth(0.2);
+        let vx = sheetMargin;
+        for (let c = 1; c < cols.length; c++) {
+          vx += cols[c - 1];
+          doc.line(vx, segStartY, vx, segEndY);
+        }
+        doc.setLineWidth(0.32);
+        doc.rect(sheetMargin, segStartY, width, segEndY - segStartY, 'D');
+      };
 
+      // Table 1 body (product rows + 1 empty buffer row)
+      y = drawWeeklyT1Header(y) + spacerGap;
+      let t1SegStartY = y;
+
+      const t1RenderRows: Array<ProductMatrixRow | null> =
+        rows.length > 0 ? [...rows, null] : [null];
+      const emptyPlaceholderRowIndex = rows.length === 0 ? 0 : -1;
+
+      t1RenderRows.forEach((r, idx) => {
+        const isLastItem = idx === t1RenderRows.length - 1;
+        const bottomBuffer = isLastItem ? spacerGap + totalRowH + 3.5 : 5;
+        if (y + rowH > pageHeight - sheetMargin - bottomBuffer) {
+          closeWeeklySegment(t1SegStartY, y, t1Cols, contentWidth);
+          doc.addPage(paperFormat, sheetOrientation);
+          y = drawWeeklyT1Header(sheetMargin) + spacerGap;
+          t1SegStartY = y;
+        }
+
+        const baseline = y + rowH * 0.7;
+        if (idx > 0 && y > t1SegStartY) {
+          doc.setDrawColor(...BORDER_DARK);
+          doc.setLineWidth(0.18);
+          doc.line(sheetMargin, y, sheetMargin + contentWidth, y);
+        }
+
+        if (r) {
           let cx = sheetMargin;
           t1Cols.forEach((w, cIdx) => {
-            if (cIdx > 0) doc.line(cx, y, cx, y + rowH);
-            const baseline = y + rowH * 0.68;
             doc.setTextColor(15, 20, 26);
-
             if (cIdx === 0) {
               doc.setFont('helvetica', 'normal');
-              doc.setFontSize(7);
+              doc.setFontSize(6.6);
               doc.text(r.noLabel, cx + w / 2, baseline, {align: 'center'});
             } else if (cIdx === 1) {
-              doc.setFont('helvetica', 'normal');
-              doc.setFontSize(7);
-              const clipped =
-                doc.splitTextToSize(r.name, Math.max(8, w - 2.5))[0] || r.name;
-              doc.text(clipped, cx + 1.4, baseline);
+              drawFittedSingleLineText(
+                doc,
+                r.name,
+                cx + 1.2,
+                baseline,
+                Math.max(8, w - 2.2),
+                6.6,
+                5.0,
+                false,
+              );
             } else if (cIdx === 2) {
               doc.setFont('helvetica', 'normal');
-              doc.setFontSize(7);
+              doc.setFontSize(6.6);
               doc.text(String(r.stockAwal), cx + w / 2, baseline, {
                 align: 'center',
               });
             } else if (cIdx === 3) {
               if (r.stockMasuk > 0) {
                 doc.setFont('helvetica', 'normal');
-                doc.setFontSize(7);
+                doc.setFontSize(6.6);
                 doc.text(String(r.stockMasuk), cx + w / 2, baseline, {
                   align: 'center',
                 });
               }
             } else if (cIdx === 4) {
               doc.setFont('helvetica', 'bold');
-              doc.setFontSize(7);
+              doc.setFontSize(6.6);
               doc.text(String(r.stockTotal), cx + w / 2, baseline, {
                 align: 'center',
               });
@@ -986,43 +1130,55 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
               const dVal = r.dailyQty[cIdx - 5] ?? 0;
               if (dVal > 0) {
                 doc.setFont('helvetica', 'normal');
-                doc.setFontSize(dayFont + 0.2);
+                doc.setFontSize(dayFont + 0.1);
                 doc.text(String(dVal), cx + w / 2, baseline, {align: 'center'});
               }
             } else if (cIdx === 5 + dayCount) {
               doc.setFont('helvetica', 'bold');
-              doc.setFontSize(7);
+              doc.setFontSize(6.6);
               doc.text(String(r.totalPenjualanQty), cx + w / 2, baseline, {
                 align: 'center',
               });
             } else {
               doc.setFont('helvetica', 'bold');
-              doc.setFontSize(7);
+              doc.setFontSize(6.6);
               doc.text(String(r.sisaStock), cx + w / 2, baseline, {
                 align: 'center',
               });
             }
             cx += w;
           });
-          y += rowH;
+        } else if (idx === emptyPlaceholderRowIndex) {
+          doc.setFont('helvetica', 'italic');
+          doc.setFontSize(6.8);
+          doc.setTextColor(100, 110, 120);
+          doc.text(
+            'Belum ada produk pada kategori ini.',
+            sheetMargin + noW + 1.4,
+            baseline,
+          );
         }
-      }
 
-      y += 1.6;
-      const totalRowH = 5.8;
-      if (y + totalRowH > pageHeight - sheetMargin - 10) {
+        y += rowH;
+      });
+
+      closeWeeklySegment(t1SegStartY, y, t1Cols, contentWidth);
+
+      // Spacer + TOTAL row for Table 1
+      y += spacerGap;
+      if (y + totalRowH > pageHeight - sheetMargin - 4) {
         doc.addPage(paperFormat, sheetOrientation);
         y = sheetMargin;
       }
       doc.setFillColor(...TOTAL_FILL);
       doc.setDrawColor(...BORDER_DARK);
-      doc.setLineWidth(0.35);
+      doc.setLineWidth(0.32);
       doc.rect(sheetMargin, y, contentWidth, totalRowH, 'FD');
 
       let t1x = sheetMargin;
       const labelSpanW = noW + nameW;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.2);
+      doc.setFontSize(6.8);
       doc.setTextColor(15, 20, 26);
       doc.text('TOTAL', t1x + labelSpanW / 2, y + totalRowH * 0.68, {
         align: 'center',
@@ -1044,15 +1200,22 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
         });
         t1x += w;
       });
-      y += totalRowH + 4.5;
+      y += totalRowH;
 
       // ================= WEEKLY TABLE 2 (HARGA & TOTAL PENJUALAN Rp.) =================
-      const t2HargaW = Math.min(20, contentWidth * 0.072);
-      const t2DayW = Math.max(
-        15,
-        Math.min(23, (contentWidth - noW - nameW - t2HargaW - 22) / dayCount),
-      );
-      const t2TotalW = Math.min(23, Math.max(19, contentWidth * 0.082));
+      // Column widths aligned directly beneath Table 1 (NO, NAMA, HARGA=AWAL, 7x day, TOTAL=Day6)
+      const t2HargaW = stockAwalW;
+      const t2TotalW =
+        dayCount <= 7
+          ? dayW
+          : Math.max(19, (contentWidth - noW - nameW - t2HargaW) * 0.11);
+      const t2DayW =
+        dayCount <= 7
+          ? dayW
+          : Math.max(
+              14,
+              (contentWidth - noW - nameW - t2HargaW - t2TotalW) / dayCount,
+            );
       const t2Cols = [
         noW,
         nameW,
@@ -1072,104 +1235,136 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(15, 20, 26);
 
-        doc.setFontSize(7);
-        doc.text('NO', cx + noW / 2, atY + headerTotalH / 2 + 1, {
+        doc.setFontSize(6.8);
+        doc.text('NO', cx + noW / 2, atY + headerTotalH / 2 + 0.9, {
           align: 'center',
         });
         cx += noW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
-        doc.text('NAMA BARANG', cx + nameW / 2, atY + headerTotalH / 2 + 1, {
+        doc.text('NAMA BARANG', cx + nameW / 2, atY + headerTotalH / 2 + 0.9, {
           align: 'center',
         });
         cx += nameW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
-        doc.text('HARGA', cx + t2HargaW / 2, atY + headerTotalH / 2 + 1, {
+        doc.text('HARGA', cx + t2HargaW / 2, atY + headerTotalH / 2 + 0.9, {
           align: 'center',
         });
         cx += t2HargaW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
         const revGroupW = t2DayW * dayCount;
+        doc.setFontSize(6.8);
         doc.text(
           'TOTAL PENJUALAN (Rp.)',
           cx + revGroupW / 2,
-          atY + headerTopH * 0.68,
+          atY + headerTopH * 0.66,
           {align: 'center'},
         );
         doc.line(cx, atY + headerTopH, cx + revGroupW, atY + headerTopH);
         days.forEach((d, idx) => {
           const subX = cx + idx * t2DayW;
           if (idx > 0) doc.line(subX, atY + headerTopH, subX, atY + headerTotalH);
-          doc.setFontSize(dayFont);
-          doc.text(d.dayShort, subX + t2DayW / 2, atY + headerTopH + 3.1, {
-            align: 'center',
-          });
-          doc.setFont('helvetica', 'normal');
-          doc.text(d.dateShort, subX + t2DayW / 2, atY + headerTopH + 6.1, {
-            align: 'center',
-          });
           doc.setFont('helvetica', 'bold');
+          doc.setFontSize(dayFont);
+          doc.text(d.dayShort, subX + t2DayW / 2, atY + headerTopH + 2.35, {
+            align: 'center',
+          });
+          doc.text(d.dateShort, subX + t2DayW / 2, atY + headerTopH + 4.8, {
+            align: 'center',
+          });
         });
         cx += revGroupW;
         doc.line(cx, atY, cx, atY + headerTotalH);
 
-        doc.setFontSize(6.4);
-        doc.text('TOTAL', cx + t2TotalW / 2, atY + headerTotalH / 2 - 0.6, {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.0);
+        doc.text('TOTAL', cx + t2TotalW / 2, atY + headerTotalH / 2 - 0.5, {
           align: 'center',
         });
-        doc.text('PENJUALAN', cx + t2TotalW / 2, atY + headerTotalH / 2 + 2.4, {
+        doc.text('PENJUALAN', cx + t2TotalW / 2, atY + headerTotalH / 2 + 2.2, {
           align: 'center',
         });
 
         return atY + headerTotalH;
       };
 
-      if (y + headerTotalH + rowH * 2 > pageHeight - sheetMargin - 8) {
+      const t2RowCount = Math.max(1, rows.length) + 1;
+      const t2FullH =
+        headerTotalH +
+        spacerGap +
+        t2RowCount * rowH +
+        spacerGap +
+        totalRowH;
+      const estNotesSigH = estimateBottomNotesAndSignatureHeight(doc, {
+        margin: sheetMargin,
+        pageWidth,
+        noteLines,
+        signatoryTitle,
+      });
+      const footerReserve =
+        pdfSettings.showFooter !== false && pdfSettings.footerNote ? 4.5 : 1.5;
+
+      // Keep Table 2 intact on Page 2 whenever Table 2 + Notes/Sig wouldn't fit below Table 1 on Page 1
+      if (
+        y + tableGap + t2FullH + 2.5 + Math.min(estNotesSigH, 23) >
+        pageHeight - sheetMargin - footerReserve
+      ) {
         doc.addPage(paperFormat, sheetOrientation);
         y = sheetMargin;
-      }
-      y = drawWeeklyT2Header(y);
-
-      if (rows.length === 0) {
-        doc.setDrawColor(...BORDER_DARK);
-        doc.setLineWidth(0.22);
-        doc.rect(sheetMargin, y, t2Width, rowH, 'D');
-        y += rowH;
       } else {
-        for (const r of rows) {
-          if (y + rowH > pageHeight - sheetMargin - 12) {
-            doc.addPage(paperFormat, sheetOrientation);
-            y = drawWeeklyT2Header(sheetMargin);
-          }
-          doc.setDrawColor(...BORDER_DARK);
-          doc.setLineWidth(0.2);
-          doc.rect(sheetMargin, y, t2Width, rowH, 'D');
+        y += tableGap;
+      }
 
+      y = drawWeeklyT2Header(y) + spacerGap;
+      let t2SegStartY = y;
+
+      const t2RenderRows: Array<ProductMatrixRow | null> =
+        rows.length > 0 ? [...rows, null] : [null];
+
+      t2RenderRows.forEach((r, idx) => {
+        const isLastItem = idx === t2RenderRows.length - 1;
+        const bottomBuffer = isLastItem ? spacerGap + totalRowH + 3.5 : 5;
+        if (y + rowH > pageHeight - sheetMargin - bottomBuffer) {
+          closeWeeklySegment(t2SegStartY, y, t2Cols, t2Width);
+          doc.addPage(paperFormat, sheetOrientation);
+          y = drawWeeklyT2Header(sheetMargin) + spacerGap;
+          t2SegStartY = y;
+        }
+
+        const baseline = y + rowH * 0.7;
+        if (idx > 0 && y > t2SegStartY) {
+          doc.setDrawColor(...BORDER_DARK);
+          doc.setLineWidth(0.18);
+          doc.line(sheetMargin, y, sheetMargin + t2Width, y);
+        }
+
+        if (r) {
           let cx = sheetMargin;
           t2Cols.forEach((w, cIdx) => {
-            if (cIdx > 0) doc.line(cx, y, cx, y + rowH);
-            const baseline = y + rowH * 0.68;
-
             if (cIdx === 0) {
               doc.setFont('helvetica', 'normal');
-              doc.setFontSize(7);
+              doc.setFontSize(6.6);
               doc.setTextColor(15, 20, 26);
               doc.text(r.noLabel, cx + w / 2, baseline, {align: 'center'});
             } else if (cIdx === 1) {
-              doc.setFont('helvetica', 'normal');
-              doc.setFontSize(7);
-              doc.setTextColor(15, 20, 26);
-              const clipped =
-                doc.splitTextToSize(r.name, Math.max(8, w - 2.5))[0] || r.name;
-              doc.text(clipped, cx + 1.4, baseline);
+              drawFittedSingleLineText(
+                doc,
+                r.name,
+                cx + 1.2,
+                baseline,
+                Math.max(8, w - 2.2),
+                6.6,
+                5.0,
+                false,
+              );
             } else if (cIdx === 2) {
-              drawAccountingRp(doc, cx, baseline, w, r.price, 6.6, false);
+              drawAccountingRp(doc, cx, baseline, w, r.price, 6.4, false);
             } else if (cIdx >= 3 && cIdx < 3 + dayCount) {
               const revVal = r.dailyRev[cIdx - 3] ?? 0;
               if (revVal > 0) {
-                drawAccountingRp(doc, cx, baseline, w, revVal, 6.4, false);
+                drawAccountingRp(doc, cx, baseline, w, revVal, 6.3, false);
               }
             } else if (r.totalPenjualanRev > 0) {
               drawAccountingRp(
@@ -1178,30 +1373,34 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
                 baseline,
                 w,
                 r.totalPenjualanRev,
-                6.6,
+                6.4,
                 true,
               );
             }
             cx += w;
           });
-          y += rowH;
         }
-      }
 
-      y += 1.6;
-      if (y + totalRowH > pageHeight - sheetMargin - 10) {
+        y += rowH;
+      });
+
+      closeWeeklySegment(t2SegStartY, y, t2Cols, t2Width);
+
+      // Spacer + TOTAL row for Table 2
+      y += spacerGap;
+      if (y + totalRowH > pageHeight - sheetMargin - 4) {
         doc.addPage(paperFormat, sheetOrientation);
         y = sheetMargin;
       }
       doc.setFillColor(...TOTAL_FILL);
       doc.setDrawColor(...BORDER_DARK);
-      doc.setLineWidth(0.35);
+      doc.setLineWidth(0.32);
       doc.rect(sheetMargin, y, t2Width, totalRowH, 'FD');
 
       let t2x = sheetMargin;
       const t2LabelSpanW = noW + nameW + t2HargaW;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.2);
+      doc.setFontSize(6.8);
       doc.setTextColor(15, 20, 26);
       doc.text('TOTAL', t2x + t2LabelSpanW / 2, y + totalRowH * 0.68, {
         align: 'center',
@@ -1217,7 +1416,7 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
             y + totalRowH * 0.68,
             t2DayW,
             dRev,
-            6.4,
+            6.3,
             true,
           );
         }
@@ -1230,10 +1429,10 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
         y + totalRowH * 0.68,
         t2TotalW,
         sumTotalRev,
-        6.6,
+        6.4,
         true,
       );
-      y += totalRowH + 5;
+      y += totalRowH + 2.6;
 
       drawBottomNotesAndSignature(doc, {
         startY: y,
@@ -1252,19 +1451,18 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       continue;
     }
 
-    // ================= MONTHLY COMPREHENSIVE MATRIX =================
+    // ================= MONTHLY COMPREHENSIVE MATRIX (FIXED TEMPLATE DIMENSIONS) =================
     const dayCount = Math.max(1, days.length);
-    const scaleFactor = contentWidth / 273;
-    const noW = 7 * scaleFactor;
-    const nameW = 36 * scaleFactor;
-    const hargaW = 16.5 * scaleFactor;
-    const stockW = 8.2 * scaleFactor;
-    const totalQtyW = 8.5 * scaleFactor;
-    const totalRpW = 19.5 * scaleFactor;
-    const sisaW = 11.5 * scaleFactor;
+    const noW = contentWidth * 0.02;
+    const nameW = contentWidth * 0.116;
+    const hargaW = contentWidth * 0.054;
+    const stockW = contentWidth * 0.028;
+    const totalQtyW = contentWidth * 0.03;
+    const totalRpW = contentWidth * 0.064;
+    const sisaW = contentWidth * 0.036;
     const fixedW =
       noW + nameW + hargaW + stockW * 3 + totalQtyW + totalRpW + sisaW;
-    const dayW = Math.max(3.6, (contentWidth - fixedW) / dayCount);
+    const dayW = (contentWidth - fixedW) / dayCount;
 
     const mCols = [
       noW,
@@ -1279,10 +1477,12 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       sisaW,
     ];
 
-    const mHeaderTopH = 5;
-    const mHeaderSubH = 5.4;
+    const mHeaderTopH = 4.2;
+    const mHeaderSubH = 4.2;
     const mHeaderTotalH = mHeaderTopH + mHeaderSubH;
-    const mRowH = 4.6;
+    const mSpacerGap = 1.0;
+    const mRowH = 3.95;
+    const mTotalH = 4.9;
 
     const drawMonthlyHeader = (atY: number) => {
       doc.setFillColor(...HEADER_FILL);
@@ -1294,27 +1494,27 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(15, 20, 26);
 
-      doc.setFontSize(6.4);
-      doc.text('NO', cx + noW / 2, atY + mHeaderTotalH / 2 + 0.9, {
+      doc.setFontSize(6.0);
+      doc.text('NO', cx + noW / 2, atY + mHeaderTotalH / 2 + 0.85, {
         align: 'center',
       });
       cx += noW;
       doc.line(cx, atY, cx, atY + mHeaderTotalH);
 
-      doc.text('NAMA BARANG', cx + nameW / 2, atY + mHeaderTotalH / 2 + 0.9, {
+      doc.text('NAMA BARANG', cx + nameW / 2, atY + mHeaderTotalH / 2 + 0.85, {
         align: 'center',
       });
       cx += nameW;
       doc.line(cx, atY, cx, atY + mHeaderTotalH);
 
-      doc.text('HARGA', cx + hargaW / 2, atY + mHeaderTotalH / 2 + 0.9, {
+      doc.text('HARGA', cx + hargaW / 2, atY + mHeaderTotalH / 2 + 0.85, {
         align: 'center',
       });
       cx += hargaW;
       doc.line(cx, atY, cx, atY + mHeaderTotalH);
 
       const stockGroupW = stockW * 3;
-      doc.setFontSize(6.2);
+      doc.setFontSize(5.9);
       doc.text('STOCK', cx + stockGroupW / 2, atY + mHeaderTopH * 0.68, {
         align: 'center',
       });
@@ -1322,7 +1522,7 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       ['AWAL', 'MASUK', 'TOTAL'].forEach((lbl, idx) => {
         const subX = cx + idx * stockW;
         if (idx > 0) doc.line(subX, atY + mHeaderTopH, subX, atY + mHeaderTotalH);
-        doc.setFontSize(5.4);
+        doc.setFontSize(5.2);
         doc.text(lbl, subX + stockW / 2, atY + mHeaderTopH + mHeaderSubH * 0.65, {
           align: 'center',
         });
@@ -1331,7 +1531,7 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       doc.line(cx, atY, cx, atY + mHeaderTotalH);
 
       const daysGroupW = dayW * dayCount;
-      doc.setFontSize(6.2);
+      doc.setFontSize(5.9);
       doc.text('PENJUALAN', cx + daysGroupW / 2, atY + mHeaderTopH * 0.68, {
         align: 'center',
       });
@@ -1339,7 +1539,12 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       days.forEach((d, idx) => {
         const subX = cx + idx * dayW;
         if (idx > 0) doc.line(subX, atY + mHeaderTopH, subX, atY + mHeaderTotalH);
-        doc.setFontSize(5.6);
+        doc.setFontSize(5.3);
+        if (d.isSunday) {
+          doc.setTextColor(190, 20, 20);
+        } else {
+          doc.setTextColor(15, 20, 26);
+        }
         doc.text(
           d.dayNum,
           subX + dayW / 2,
@@ -1347,16 +1552,17 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
           {align: 'center'},
         );
       });
+      doc.setTextColor(15, 20, 26);
       cx += daysGroupW;
       doc.line(cx, atY, cx, atY + mHeaderTotalH);
 
       const totGroupW = totalQtyW + totalRpW;
-      doc.setFontSize(6.2);
+      doc.setFontSize(5.9);
       doc.text('TOTAL', cx + totGroupW / 2, atY + mHeaderTopH * 0.68, {
         align: 'center',
       });
       doc.line(cx, atY + mHeaderTopH, cx + totGroupW, atY + mHeaderTopH);
-      doc.setFontSize(5.6);
+      doc.setFontSize(5.3);
       doc.text('Qty.', cx + totalQtyW / 2, atY + mHeaderTopH + mHeaderSubH * 0.65, {
         align: 'center',
       });
@@ -1375,93 +1581,98 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       cx += totGroupW;
       doc.line(cx, atY, cx, atY + mHeaderTotalH);
 
-      doc.setFontSize(5.6);
+      doc.setFontSize(5.3);
       doc.text('SISA', cx + sisaW / 2, atY + mHeaderTotalH / 2 - 0.5, {
         align: 'center',
       });
-      doc.text('STOCK', cx + sisaW / 2, atY + mHeaderTotalH / 2 + 2.1, {
+      doc.text('STOCK', cx + sisaW / 2, atY + mHeaderTotalH / 2 + 2.0, {
         align: 'center',
       });
 
       return atY + mHeaderTotalH;
     };
 
-    y = drawMonthlyHeader(y);
-
-    if (rows.length === 0) {
+    const closeMonthlySegment = (segStartY: number, segEndY: number) => {
+      if (segEndY <= segStartY) return;
       doc.setDrawColor(...BORDER_DARK);
-      doc.setLineWidth(0.2);
-      doc.rect(sheetMargin, y, contentWidth, mRowH, 'D');
-      doc.setFont('helvetica', 'italic');
-      doc.setFontSize(7);
-      doc.setTextColor(100, 110, 120);
-      doc.text(
-        'Belum ada produk pada kategori ini.',
-        sheetMargin + 3,
-        y + 3.1,
-      );
-      y += mRowH;
-    } else {
-      rows.forEach((r, rIdx) => {
-        if (y + mRowH > pageHeight - sheetMargin - 12) {
-          doc.addPage(paperFormat, sheetOrientation);
-          y = drawMonthlyHeader(sheetMargin);
-        }
-        const isLast = rIdx === rows.length - 1;
+      doc.setLineWidth(0.16);
+      doc.setLineDashPattern([0.38, 0.5], 0);
+      let vx = sheetMargin;
+      for (let c = 1; c < mCols.length; c++) {
+        vx += mCols[c - 1];
+        doc.line(vx, segStartY, vx, segEndY);
+      }
+      doc.setLineDashPattern([], 0);
+      doc.setLineWidth(0.28);
+      doc.rect(sheetMargin, segStartY, contentWidth, segEndY - segStartY, 'D');
+    };
+
+    y = drawMonthlyHeader(y) + mSpacerGap;
+    let mSegStartY = y;
+
+    const mRenderRows: Array<ProductMatrixRow | null> =
+      rows.length > 0 ? [...rows, null] : [null];
+    const mEmptyMsgIdx = rows.length === 0 ? 0 : -1;
+
+    mRenderRows.forEach((r, idx) => {
+      const isLastItem = idx === mRenderRows.length - 1;
+      const bottomBuffer = isLastItem ? mSpacerGap + mTotalH + 3.5 : 5;
+      if (y + mRowH > pageHeight - sheetMargin - bottomBuffer) {
+        closeMonthlySegment(mSegStartY, y);
+        doc.addPage(paperFormat, sheetOrientation);
+        y = drawMonthlyHeader(sheetMargin) + mSpacerGap;
+        mSegStartY = y;
+      }
+
+      const baseline = y + mRowH * 0.7;
+      if (idx > 0 && y > mSegStartY) {
         doc.setDrawColor(...BORDER_DARK);
-        doc.setLineWidth(0.18);
+        doc.setLineWidth(0.16);
+        doc.setLineDashPattern([0.38, 0.5], 0);
+        doc.line(sheetMargin, y, sheetMargin + contentWidth, y);
+        doc.setLineDashPattern([], 0);
+      }
 
-        doc.line(sheetMargin, y, sheetMargin, y + mRowH);
-        doc.line(
-          sheetMargin + contentWidth,
-          y,
-          sheetMargin + contentWidth,
-          y + mRowH,
-        );
-
-        if (!isLast) {
-          doc.setLineDashPattern([0.45, 0.65], 0);
-        }
-        doc.line(sheetMargin, y + mRowH, sheetMargin + contentWidth, y + mRowH);
-        if (!isLast) {
-          doc.setLineDashPattern([], 0);
-        }
-
+      if (r) {
         let cx = sheetMargin;
         mCols.forEach((w, cIdx) => {
-          if (cIdx > 0) doc.line(cx, y, cx, y + mRowH);
-          const baseline = y + mRowH * 0.7;
           doc.setTextColor(15, 20, 26);
-
           if (cIdx === 0) {
             doc.setFont('helvetica', 'normal');
-            doc.setFontSize(6.2);
+            doc.setFontSize(5.9);
             doc.text(r.noLabel, cx + w / 2, baseline, {align: 'center'});
           } else if (cIdx === 1) {
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(6.2);
-            const clipped =
-              doc.splitTextToSize(r.name, Math.max(6, w - 2))[0] || r.name;
-            doc.text(clipped, cx + 1, baseline);
+            drawFittedSingleLineText(
+              doc,
+              r.name,
+              cx + 0.9,
+              baseline,
+              Math.max(6, w - 1.8),
+              5.9,
+              4.6,
+              false,
+            );
           } else if (cIdx === 2) {
-            drawAccountingRp(doc, cx, baseline, w, r.price, 5.8, false);
+            drawAccountingRp(doc, cx, baseline, w, r.price, 5.6, false);
           } else if (cIdx === 3) {
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(6);
-            doc.text(String(r.stockAwal), cx + w / 2, baseline, {
-              align: 'center',
-            });
+            if (r.stockAwal > 0) {
+              doc.setFont('helvetica', 'normal');
+              doc.setFontSize(5.8);
+              doc.text(String(r.stockAwal), cx + w / 2, baseline, {
+                align: 'center',
+              });
+            }
           } else if (cIdx === 4) {
             if (r.stockMasuk > 0) {
               doc.setFont('helvetica', 'normal');
-              doc.setFontSize(6);
+              doc.setFontSize(5.8);
               doc.text(String(r.stockMasuk), cx + w / 2, baseline, {
                 align: 'center',
               });
             }
           } else if (cIdx === 5) {
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(6);
+            doc.setFontSize(5.8);
             doc.text(String(r.stockTotal), cx + w / 2, baseline, {
               align: 'center',
             });
@@ -1469,13 +1680,13 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
             const dVal = r.dailyQty[cIdx - 6] ?? 0;
             if (dVal > 0) {
               doc.setFont('helvetica', 'normal');
-              doc.setFontSize(5.6);
+              doc.setFontSize(5.4);
               doc.text(String(dVal), cx + w / 2, baseline, {align: 'center'});
             }
           } else if (cIdx === 6 + dayCount) {
             if (r.totalPenjualanQty > 0) {
               doc.setFont('helvetica', 'bold');
-              doc.setFontSize(6);
+              doc.setFontSize(5.8);
               doc.text(String(r.totalPenjualanQty), cx + w / 2, baseline, {
                 align: 'center',
               });
@@ -1488,44 +1699,56 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
                 baseline,
                 w,
                 r.totalPenjualanRev,
-                5.8,
+                5.6,
                 true,
               );
             }
           } else {
             doc.setFont('helvetica', 'bold');
-            doc.setFontSize(6);
+            doc.setFontSize(5.8);
             doc.text(String(r.sisaStock), cx + w / 2, baseline, {
               align: 'center',
             });
           }
           cx += w;
         });
-        y += mRowH;
-      });
-    }
+      } else if (idx === mEmptyMsgIdx) {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(6.2);
+        doc.setTextColor(100, 110, 120);
+        doc.text(
+          'Belum ada produk pada kategori ini.',
+          sheetMargin + noW + 1.2,
+          baseline,
+        );
+      }
 
-    const mTotalH = 5.6;
-    if (y + mTotalH > pageHeight - sheetMargin - 10) {
+      y += mRowH;
+    });
+
+    closeMonthlySegment(mSegStartY, y);
+
+    y += mSpacerGap;
+    if (y + mTotalH > pageHeight - sheetMargin - 4) {
       doc.addPage(paperFormat, sheetOrientation);
       y = sheetMargin;
     }
     doc.setFillColor(...TOTAL_FILL);
     doc.setDrawColor(...BORDER_DARK);
-    doc.setLineWidth(0.32);
+    doc.setLineWidth(0.3);
     doc.rect(sheetMargin, y, contentWidth, mTotalH, 'FD');
 
     let mx = sheetMargin;
     const mLabelSpanW = noW + nameW + hargaW;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.6);
+    doc.setFontSize(6.3);
     doc.setTextColor(15, 20, 26);
     doc.text('Total', mx + mLabelSpanW / 2, y + mTotalH * 0.68, {
       align: 'center',
     });
     mx += mLabelSpanW;
 
-    const drawCenteredSum = (w: number, val: string, fontSize = 6) => {
+    const drawCenteredSum = (w: number, val: string, fontSize = 5.8) => {
       doc.line(mx, y, mx, y + mTotalH);
       if (val) {
         doc.setFont('helvetica', 'bold');
@@ -1536,22 +1759,26 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
     };
 
     drawCenteredSum(stockW, String(sumAwal));
-    drawCenteredSum(stockW, String(sumMasuk));
+    drawCenteredSum(stockW, sumMasuk > 0 ? String(sumMasuk) : '');
     drawCenteredSum(stockW, String(sumStockTotal));
     sumDailyQty.forEach((dq) =>
-      drawCenteredSum(dayW, dq > 0 ? String(dq) : '', 5.5),
+      drawCenteredSum(dayW, dq > 0 ? String(dq) : '', 5.3),
     );
     drawCenteredSum(totalQtyW, String(sumTotalQty));
 
     doc.line(mx, y, mx, y + mTotalH);
-    drawAccountingRp(doc, mx, y + mTotalH * 0.68, totalRpW, sumTotalRev, 5.9, true);
+    drawAccountingRp(doc, mx, y + mTotalH * 0.68, totalRpW, sumTotalRev, 5.6, true);
     mx += totalRpW;
 
     drawCenteredSum(sisaW, String(sumSisa));
-    y += mTotalH + 5;
+    y += mTotalH + 4.5;
 
-    let summaryLines: Array<{label: string; value: string; boldValue?: boolean}> =
-      [];
+    let summaryLines: Array<{
+      label: string;
+      value: string;
+      boldValue?: boolean;
+      currencyPrefix?: boolean;
+    }> = [];
     if (showSummary) {
       const soldRows = [...rows]
         .filter((r) => r.totalPenjualanQty > 0)
@@ -1579,16 +1806,19 @@ export function renderDefaultMatrixReportPdf(params: DefaultMatrixPdfParams) {
       summaryLines = [
         {
           label: 'Total Pendapatan',
-          value: `Rp  ${formatDotInt(sumTotalRev)}`,
+          value: formatDotInt(sumTotalRev),
           boldValue: true,
+          currencyPrefix: true,
         },
         {
           label: 'Produk Paling Laris',
           value: topThree,
+          boldValue: true,
         },
         {
           label: 'Produk Kurang Laris',
           value: leastThree,
+          boldValue: true,
         },
       ];
     }

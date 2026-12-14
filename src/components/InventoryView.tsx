@@ -505,7 +505,7 @@ export function InventoryHistoryHeader({
     <div>
       {selectedProduct && categoryInfo ? (
         <div className="mx-auto max-w-2xl px-4 pb-1 sm:px-6">
-          <div className="flex h-9 items-center">
+          <div className="desktop-back-only flex h-9 items-center">
             <button
               type="button"
               onClick={onBack}
@@ -528,7 +528,7 @@ export function InventoryHistoryHeader({
         </div>
       ) : (
         <div className="mx-auto max-w-2xl px-4 pb-1 sm:px-6">
-          <div className="flex h-9 items-center">
+          <div className="desktop-back-only flex h-9 items-center">
             <button
               type="button"
               onClick={onBack}

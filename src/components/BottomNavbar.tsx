@@ -62,20 +62,35 @@ const NAV_ITEMS: NavItem[] = [
 
 interface BottomNavbarProps {
   activeTab: NavTabId;
+  allowedTabs?: NavTabId[];
   onTabChange: (tab: NavTabId) => void;
 }
 
+const GRID_COLS_CLASS: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+  5: 'grid-cols-5',
+};
+
 export default function BottomNavbar({
   activeTab,
+  allowedTabs,
   onTabChange,
 }: BottomNavbarProps) {
+  const visibleItems = allowedTabs
+    ? NAV_ITEMS.filter((item) => allowedTabs.includes(item.id))
+    : NAV_ITEMS;
+  const gridClass = GRID_COLS_CLASS[visibleItems.length] ?? 'grid-cols-5';
+
   return (
     <nav
       aria-label="Navigasi utama"
       className="fixed bottom-0 inset-x-0 z-50 border-t border-line/10 bg-canvas/35 backdrop-blur-[10px] backdrop-saturate-150 pb-[max(0px,calc(env(safe-area-inset-bottom)-14px))]"
     >
-      <div className="mx-auto grid h-14 max-w-2xl grid-cols-5 items-stretch">
-        {NAV_ITEMS.map((item) => {
+      <div className={`mx-auto grid h-14 max-w-2xl ${gridClass} items-stretch`}>
+        {visibleItems.map((item) => {
           const isActive = activeTab === item.id;
           const Icon = isActive ? item.activeIcon : item.icon;
 

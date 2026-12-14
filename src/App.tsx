@@ -4,7 +4,7 @@
  */
 
 import {AnimatePresence, MotionConfig, motion} from 'motion/react';
-import {useCallback, useEffect, useRef, useState, useTransition} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, useTransition} from 'react';
 import BottomNavbar, {type NavTabId} from './components/BottomNavbar.tsx';
 import ConfirmDialog, {
   type ConfirmDialogState,
@@ -49,18 +49,25 @@ import ToastContainer, {
   type ToastOptions,
   type ToastTone,
 } from './components/ToastContainer.tsx';
+import {OfflineIndicator} from './components/PWAInstallControl.tsx';
 import TopHeader from './components/TopHeader.tsx';
 import {
+  DEFAULT_BRANCH_ID,
+  DEFAULT_MERCHANT_ID,
   DEFAULT_PDF_SETTINGS,
   DEFAULT_THEME_SETTINGS,
   generateInvoiceCode,
+  generateMerchantCode,
+  getEffectivePermissions,
   useMasterStore,
   type EposBackupData,
   type GroupedTransaction,
+  type MerchantAccount,
   type PayLaterOrder,
   type PayLaterOrderItem,
   type ProductTransaction,
   type StaffMember,
+  type StaffRole,
   type TransactionFilter,
   type UserProfile,
 } from './data/masterDataStore.ts';
@@ -128,9 +135,38 @@ export default function App() {
     setStaffList,
     activeStaffId,
     setActiveStaffId,
+    merchants,
+    setMerchants,
+    activeMerchantId,
+    setActiveMerchantId,
+    activeBranchId,
+    setActiveBranchId,
+    rememberedLogin,
+    setRememberedLogin,
+    rolePermissions,
+    setRolePermissions,
     lastBackupAt,
     setLastBackupAt,
   } = useMasterStore();
+
+  const currentStaffMember = useMemo(
+    () => staffList.find((m) => m.id === activeStaffId) ?? staffList[0] ?? null,
+    [staffList, activeStaffId],
+  );
+  const activeRole: StaffRole = currentStaffMember?.role ?? 'owner';
+  const effectivePermissions = useMemo(
+    () => getEffectivePermissions(activeRole, rolePermissions),
+    [activeRole, rolePermissions],
+  );
+  const allowedNavTabs = useMemo<NavTabId[]>(() => {
+    const tabs: NavTabId[] = [];
+    if (effectivePermissions.masterData) tabs.push('master-data');
+    if (effectivePermissions.inventory) tabs.push('inventory');
+    tabs.push('home');
+    if (effectivePermissions.report) tabs.push('report');
+    tabs.push('settings');
+    return tabs;
+  }, [effectivePermissions]);
 
   const [activeTab, setActiveTab] = useState<NavTabId>('home');
   const [homeSearchQuery, setHomeSearchQuery] = useState('');
@@ -186,7 +222,14 @@ export default function App() {
   const [staffRoleInfoOpen, setStaffRoleInfoOpen] = useState(false);
   const [isLoggedOut, setIsLoggedOut] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('epos_logged_out') === '1';
+      if (localStorage.getItem('epos_logged_out') === '1') return true;
+      if (
+        localStorage.getItem('epos_remember_session') === '0' &&
+        sessionStorage.getItem('epos_session_active') !== '1'
+      ) {
+        return true;
+      }
+      return false;
     } catch {
       return false;
     }
@@ -196,13 +239,44 @@ export default function App() {
     try {
       if (isLoggedOut) {
         localStorage.setItem('epos_logged_out', '1');
+        sessionStorage.removeItem('epos_session_active');
       } else {
         localStorage.removeItem('epos_logged_out');
+        sessionStorage.setItem('epos_session_active', '1');
       }
     } catch {
       // Ignore storage quota errors
     }
   }, [isLoggedOut]);
+
+  useEffect(() => {
+    if (isLoggedOut) return;
+    if (!allowedNavTabs.includes(activeTab)) {
+      setActiveTab('home');
+    }
+    if (activeTab === 'settings' && settingsSection !== null) {
+      const sectionAllowed =
+        settingsSection === 'profile' ||
+        (settingsSection === 'store' &&
+          effectivePermissions.storeManagement) ||
+        (settingsSection === 'staff' &&
+          effectivePermissions.staffManagement) ||
+        (settingsSection === 'template-report' &&
+          effectivePermissions.templateReport) ||
+        (settingsSection === 'themes' && effectivePermissions.themes) ||
+        (settingsSection === 'backup-restore' &&
+          effectivePermissions.backupRestore);
+      if (!sectionAllowed) {
+        setSettingsSection(null);
+      }
+    }
+  }, [
+    isLoggedOut,
+    allowedNavTabs,
+    activeTab,
+    settingsSection,
+    effectivePermissions,
+  ]);
 
   // Global confirmation dialog & toast notifications
   const [confirmDialog, setConfirmDialog] =
@@ -1267,6 +1341,7 @@ export default function App() {
               phone: nextProfile.phone,
               email: nextProfile.email,
               avatarDataUrl: nextProfile.avatarDataUrl,
+              password: nextProfile.password ?? member.password ?? '',
               updatedAt: new Date().toISOString(),
             }
           : member,
@@ -1293,20 +1368,9 @@ export default function App() {
         phone: activeMember.phone,
         email: activeMember.email,
         avatarDataUrl: activeMember.avatarDataUrl,
+        password: activeMember.password ?? '',
       });
     }
-  };
-
-  const handleSwitchActiveStaff = (staffId: string) => {
-    const target = staffList.find((member) => member.id === staffId);
-    if (!target || !target.isActive) return;
-    setActiveStaffId(staffId);
-    setUserProfile({
-      username: target.name,
-      phone: target.phone,
-      email: target.email,
-      avatarDataUrl: target.avatarDataUrl,
-    });
   };
 
   const handleLogoutRequest = () => {
@@ -1326,13 +1390,259 @@ export default function App() {
     });
   };
 
-  const handleLoginStaff = (member: StaffMember) => {
-    handleSwitchActiveStaff(member.id);
-    setIsLoggedOut(false);
-    setSettingsSection(null);
-    setActiveTab('home');
-    notify(`Masuk sebagai ${member.name}`, 'success');
+  const handleLoginStaff = (
+    member: StaffMember,
+    targetBranchId?: string,
+    rememberMe = true,
+  ) => {
+    if (member.role !== 'owner' && !member.merchantId) {
+      notify(
+        'Akun Anda belum ditempatkan di Merchant oleh Owner atau Manager.',
+        'info',
+      );
+      return;
+    }
+
+    const merchant =
+      member.role === 'owner'
+        ? merchants.find((m) => m.id === activeMerchantId) ??
+          (member.merchantId
+            ? merchants.find((m) => m.id === member.merchantId)
+            : undefined) ??
+          merchants[0]
+        : merchants.find((m) => m.id === member.merchantId);
+    if (!merchant) {
+      notify('Data Merchant untuk akun ini tidak ditemukan.', 'error');
+      return;
+    }
+    const resolvedMerchantId = merchant.id;
+    const resolvedBranchId =
+      targetBranchId !== undefined
+        ? targetBranchId
+        : member.assignedBranchId ||
+          merchant.branches[0]?.id ||
+          activeBranchId ||
+          DEFAULT_BRANCH_ID;
+    const branch = merchant.branches.find((b) => b.id === resolvedBranchId);
+
+    setActiveStaffId(member.id);
+    setUserProfile({
+      username: member.name,
+      phone: member.phone,
+      email: member.email,
+      avatarDataUrl: member.avatarDataUrl,
+      password: member.password ?? '',
+    });
+    setActiveMerchantId(resolvedMerchantId);
+    setActiveBranchId(resolvedBranchId);
+    try {
+      localStorage.setItem('epos_remember_session', rememberMe ? '1' : '0');
+      sessionStorage.setItem('epos_session_active', '1');
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (rememberMe) {
+      setRememberedLogin({
+        staffId: member.id,
+        role: member.role,
+        merchantId: resolvedMerchantId,
+        assignedBranchId: member.assignedBranchId ?? '',
+        activeBranchId: resolvedBranchId,
+        loggedInAt: new Date().toISOString(),
+      });
+    } else {
+      setRememberedLogin(null);
+    }
+
+    triggerLightningTransition(() => {
+      setIsLoggedOut(false);
+      setSettingsSection(null);
+      setActiveTab('home');
+    }, 0);
+    notify(
+      `Masuk sebagai ${member.name}${
+        resolvedBranchId === ''
+          ? ' (Semua Cabang)'
+          : branch
+            ? ` (${branch.name})`
+            : ''
+      }`,
+      'success',
+    );
   };
+
+  const handleRegisterMerchant = (payload: {
+    businessName: string;
+    ownerName: string;
+    phone: string;
+    email: string;
+    password: string;
+  }) => {
+    const nowIso = new Date().toISOString();
+    const newBranchId = `branch-${crypto.randomUUID().slice(0, 8)}`;
+    const newMerchantId = `merchant-${crypto.randomUUID().slice(0, 8)}`;
+    const newMerchant: MerchantAccount = {
+      id: newMerchantId,
+      name: payload.businessName.trim(),
+      code: generateMerchantCode(payload.businessName, merchants),
+      branches: [
+        {
+          id: newBranchId,
+          name: 'Cabang Pusat',
+          createdAt: nowIso,
+        },
+      ],
+      createdAt: nowIso,
+    };
+
+    const newOwner: StaffMember = {
+      id: crypto.randomUUID(),
+      name: payload.ownerName.trim(),
+      role: 'owner',
+      phone: payload.phone.trim(),
+      email: payload.email.trim(),
+      pin: '',
+      password: payload.password,
+      avatarDataUrl: '',
+      isActive: true,
+      createdAt: nowIso,
+      merchantId: newMerchantId,
+      assignedBranchId: '',
+    };
+
+    setMerchants((prev) => [...prev, newMerchant]);
+    setStaffList((prev) => [...prev, newOwner]);
+    setActiveMerchantId(newMerchantId);
+    setActiveBranchId(newBranchId);
+    setActiveStaffId(newOwner.id);
+    setUserProfile({
+      username: newOwner.name,
+      phone: newOwner.phone,
+      email: newOwner.email,
+      avatarDataUrl: '',
+      password: newOwner.password ?? '',
+    });
+    try {
+      localStorage.setItem('epos_remember_session', '1');
+      sessionStorage.setItem('epos_session_active', '1');
+    } catch {
+      // Ignore storage quota errors
+    }
+    setRememberedLogin({
+      staffId: newOwner.id,
+      role: 'owner',
+      merchantId: newMerchantId,
+      assignedBranchId: '',
+      activeBranchId: newBranchId,
+      loggedInAt: nowIso,
+    });
+
+    triggerLightningTransition(() => {
+      setIsLoggedOut(false);
+      setSettingsSection(null);
+      setActiveTab('home');
+    }, 0);
+    notify(
+      `Usaha "${newMerchant.name}" berhasil dibuat (${newMerchant.code})`,
+      'success',
+    );
+  };
+
+  const handleRegisterEmployee = (payload: {
+    name: string;
+    phone: string;
+    email: string;
+    password: string;
+  }): StaffMember | null => {
+    const cleanedName = payload.name.trim();
+    const cleanedPhone = payload.phone.trim();
+    const cleanedEmail = payload.email.trim();
+    const normalizedPhone = cleanedPhone.replace(/\D/g, '');
+    const nowIso = new Date().toISOString();
+
+    const matchesIdentity = (member: StaffMember) => {
+      const sameEmail =
+        cleanedEmail.length > 0 &&
+        member.email.trim().toLowerCase() === cleanedEmail.toLowerCase();
+      const samePhone =
+        normalizedPhone.length >= 6 &&
+        member.phone.replace(/\D/g, '') === normalizedPhone;
+      const sameUsername =
+        cleanedName.length > 0 &&
+        member.name.trim().toLowerCase() === cleanedName.toLowerCase();
+      return sameEmail || samePhone || sameUsername;
+    };
+
+    const conflictingOwner = staffList.find(
+      (member) => member.role === 'owner' && matchesIdentity(member),
+    );
+    if (conflictingOwner) {
+      notify(
+        'Username, email, atau nomor telepon sudah terdaftar sebagai Owner. Silakan Masuk.',
+        'error',
+      );
+      return null;
+    }
+
+    const employeeCandidates = staffList.filter(
+      (member) => member.role !== 'owner' && matchesIdentity(member),
+    );
+    const matchedExisting =
+      employeeCandidates.find((member) => Boolean(member.merchantId)) ??
+      employeeCandidates[0];
+
+    if (matchedExisting) {
+      if (!matchedExisting.isActive) {
+        notify(
+          'Akun staff Anda sedang dinonaktifkan oleh Owner/Manager.',
+          'error',
+        );
+        return null;
+      }
+      if (matchedExisting.password && matchedExisting.password.length > 0) {
+        notify(
+          'Akun ini sudah terdaftar dan memiliki kata sandi. Silakan masuk melalui menu Masuk.',
+          'error',
+        );
+        return null;
+      }
+      const updatedMember: StaffMember = {
+        ...matchedExisting,
+        name: cleanedName || matchedExisting.name,
+        phone: cleanedPhone || matchedExisting.phone,
+        email: cleanedEmail || matchedExisting.email,
+        password: payload.password,
+      };
+      setStaffList((prev) =>
+        prev.map((m) => (m.id === matchedExisting.id ? updatedMember : m)),
+      );
+      return updatedMember;
+    }
+
+    const newEmployee: StaffMember = {
+      id: crypto.randomUUID(),
+      name: cleanedName,
+      role: 'kasir',
+      phone: cleanedPhone,
+      email: cleanedEmail,
+      pin: '',
+      password: payload.password,
+      avatarDataUrl: '',
+      isActive: true,
+      createdAt: nowIso,
+      merchantId: '',
+      assignedBranchId: '',
+    };
+    setStaffList((prev) => [...prev, newEmployee]);
+    return newEmployee;
+  };
+
+  const handleRunLoginLightning = useCallback(
+    (onSwap: () => void) => {
+      triggerLightningTransition(onSwap, 0);
+    },
+    [triggerLightningTransition],
+  );
 
   const handleRestoreBackup = (data: EposBackupData) => {
     setCategories(data.categories);
@@ -1345,6 +1655,18 @@ export default function App() {
     setStaffList(data.staffList);
     setActiveStaffId(data.activeStaffId);
     setUserProfile(data.userProfile);
+    if (data.merchants && data.merchants.length > 0) {
+      setMerchants(data.merchants);
+    }
+    if (data.activeMerchantId) {
+      setActiveMerchantId(data.activeMerchantId);
+    }
+    if (data.activeBranchId !== undefined) {
+      setActiveBranchId(data.activeBranchId);
+    }
+    if (data.rolePermissions) {
+      setRolePermissions(data.rolePermissions);
+    }
     setCartItems([]);
     setActivePayLaterId(null);
     setIsEditingCartFromMenu(false);
@@ -1371,8 +1693,12 @@ export default function App() {
         <>
           <LoginGateView
             staffList={staffList}
-            lastActiveStaffId={activeStaffId}
+            merchants={merchants}
+            rememberedLogin={rememberedLogin}
             onLoginStaff={handleLoginStaff}
+            onRegisterMerchant={handleRegisterMerchant}
+            onRegisterEmployee={handleRegisterEmployee}
+            onRunLightningTransition={handleRunLoginLightning}
             onNotify={notify}
           />
           <ToastContainer toasts={toasts} onDismiss={dismissToast} />
@@ -1646,7 +1972,7 @@ export default function App() {
                   onResetThemes={() => {
                     setThemeSettings(DEFAULT_THEME_SETTINGS);
                     notify(
-                      'Tema dikembalikan ke Gelap Pekat · Cyan E·POS',
+                      'Tema dikembalikan ke Ikuti Sistem · Cyan E·POS',
                       'info',
                     );
                   }}
@@ -1826,8 +2152,23 @@ export default function App() {
                   onSaveThemeSettings={setThemeSettings}
                   staffList={staffList}
                   activeStaffId={activeStaffId}
+                  activeRole={activeRole}
+                  effectivePermissions={effectivePermissions}
+                  rolePermissions={rolePermissions}
+                  onSaveRolePermissions={setRolePermissions}
+                  merchants={merchants}
+                  activeMerchantId={activeMerchantId}
+                  activeBranchId={activeBranchId}
+                  onSaveMerchants={setMerchants}
+                  onSelectMerchant={(merchantId) => {
+                    const target = merchants.find((m) => m.id === merchantId);
+                    setActiveMerchantId(merchantId);
+                    if (target?.branches[0]) {
+                      setActiveBranchId(target.branches[0].id);
+                    }
+                  }}
+                  onSelectBranch={setActiveBranchId}
                   onSaveStaffList={handleSaveStaffList}
-                  onSwitchActiveStaff={handleSwitchActiveStaff}
                   staffRoleInfoOpen={staffRoleInfoOpen}
                   onCloseStaffRoleInfo={() => setStaffRoleInfoOpen(false)}
                   backupData={{
@@ -1841,6 +2182,10 @@ export default function App() {
                     themeSettings,
                     staffList,
                     activeStaffId,
+                    merchants,
+                    activeMerchantId,
+                    activeBranchId,
+                    rolePermissions,
                   }}
                   lastBackupAt={lastBackupAt}
                   onBackupCompleted={(isoTimestamp) =>
@@ -1858,6 +2203,7 @@ export default function App() {
         </main>
         <BottomNavbar
           activeTab={pendingNavTab ?? activeTab}
+          allowedTabs={allowedNavTabs}
           onTabChange={handleBottomTabChange}
         />
 
@@ -1905,14 +2251,15 @@ export default function App() {
           onClose={() => setConfirmDialog(null)}
         />
 
-        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        <OfflineIndicator />
 
-        <LightningLoader
-          open={isTabTransitioning || showDelayedPending || heavyTaskCount > 0}
-          coverViewport={exportModalOpen || stockExportModalOpen}
-        />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       </div>
       )}
+      <LightningLoader
+        open={isTabTransitioning || showDelayedPending || heavyTaskCount > 0}
+        coverViewport={isLoggedOut || exportModalOpen || stockExportModalOpen}
+      />
     </MotionConfig>
   );
 }
