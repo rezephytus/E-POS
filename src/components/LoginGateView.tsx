@@ -1,5 +1,5 @@
 import {motion} from 'motion/react';
-import {useState, type FormEvent} from 'react';
+import {useState, type FormEvent, type ReactNode} from 'react';
 import {
   IoArrowBack,
   IoCheckmark,
@@ -25,6 +25,7 @@ import {
 } from '../data/masterDataStore.ts';
 import {useHardwareBack} from '../utils/hardwareBack.ts';
 import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
+import {verifySecretAgainstMember} from '../utils/passwordHash.ts';
 
 type AuthView = 'welcome' | 'register' | 'login' | 'branch-select';
 type RegisterTab = 'merchant' | 'employee';
@@ -53,6 +54,7 @@ interface LoginGateViewProps {
   }) => StaffMember | null;
   onRunLightningTransition: (onSwap: () => void) => void;
   onNotify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+  cloudPanel?: ReactNode;
 }
 
 export default function LoginGateView({
@@ -64,6 +66,7 @@ export default function LoginGateView({
   onRegisterEmployee,
   onRunLightningTransition,
   onNotify,
+  cloudPanel,
 }: LoginGateViewProps) {
   const [lang] = useAppLanguage();
   const [authView, setAuthView] = useState<AuthView>('welcome');
@@ -326,7 +329,7 @@ export default function LoginGateView({
     );
   };
 
-  const handleSubmitLogin = (e: FormEvent) => {
+  const handleSubmitLogin = async (e: FormEvent) => {
     e.preventDefault();
     const cleanedUsername = loginUsername.trim();
     if (!cleanedUsername || !loginPassword) {
@@ -345,9 +348,26 @@ export default function LoginGateView({
       return;
     }
 
-    const activePasswordMatch = matchingByName.find(
-      (m) => m.isActive && Boolean(m.password) && m.password === loginPassword,
-    );
+    let activePasswordMatch: StaffMember | undefined;
+    let inactivePasswordMatch: StaffMember | undefined;
+
+    for (const member of matchingByName) {
+      const ok = await verifySecretAgainstMember(
+        loginPassword,
+        member.password,
+        member.passwordHash,
+        member.passwordSalt,
+      );
+      if (ok) {
+        if (member.isActive && !activePasswordMatch) {
+          activePasswordMatch = member;
+          break;
+        }
+        if (!member.isActive && !inactivePasswordMatch) {
+          inactivePasswordMatch = member;
+        }
+      }
+    }
 
     if (activePasswordMatch) {
       setLoginError('');
@@ -355,17 +375,14 @@ export default function LoginGateView({
       return;
     }
 
-    const inactivePasswordMatch = matchingByName.find(
-      (m) => !m.isActive && Boolean(m.password) && m.password === loginPassword,
-    );
     if (inactivePasswordMatch) {
       setLoginError('Akun ini sedang dinonaktifkan oleh Owner atau Manager.');
       onNotify('Akun sedang dinonaktifkan', 'error');
       return;
     }
 
-    const hasAnyPassword = matchingByName.some(
-      (m) => Boolean(m.password && m.password.length > 0),
+    const hasAnyPassword = matchingByName.some((m) =>
+      Boolean((m.password && m.password.length > 0) || m.hasPassword || m.passwordHash),
     );
     if (!hasAnyPassword) {
       setLoginError(
@@ -494,7 +511,9 @@ export default function LoginGateView({
 
         {/* Main Content & Bottom-Anchored Actions */}
         {authView === 'welcome' ? (
-          <div className="mt-auto shrink-0 space-y-3 pt-6">
+          <div className="mt-auto shrink-0 space-y-3 pt-4">
+            {cloudPanel && <div className="mb-2">{cloudPanel}</div>}
+
             <button
               type="button"
               onClick={switchToRegisterView}

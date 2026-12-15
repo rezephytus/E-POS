@@ -1,0 +1,815 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private Google-authenticated user profile and active workspace pointer.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "activeWorkspaceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "activeWorkspaceId", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Multi-device cloud workspace owned by an E·POS store owner.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "shareCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "allowCodeJoin": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "ownerUid", "ownerEmail", "shareCode", "allowCodeJoin", "createdAt", "updatedAt"]
+    },
+    "WorkspaceCode": {
+      "title": "WorkspaceCode",
+      "description": "Share code lookup mapping an owner share code to a workspace.",
+      "type": "object",
+      "properties": {
+        "shareCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "joinEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shareCode", "workspaceId", "ownerUid", "storeName", "joinEnabled", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Authenticated user membership and RBAC role within a workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "manager", "admin", "kasir"]
+        },
+        "staffId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "joinCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "workspaceId", "email", "displayName", "role", "staffId", "joinCode", "inviteId", "isActive", "createdAt", "updatedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Email-verified staff invitation for joining a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invitedEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["manager", "admin", "kasir"]
+        },
+        "staffId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "invitedEmail", "role", "staffId", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Merchant": {
+      "title": "Merchant",
+      "description": "Store merchant account and its bounded list of branches.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "disabledProductIds": {
+          "type": "array"
+        },
+        "branches": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "name", "code", "isActive", "disabledProductIds", "branches", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Product category definition.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "name", "description", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product item with stock, pricing, and measurement unit.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "categoryId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "price": {
+          "type": "number"
+        },
+        "stock": {
+          "type": "number"
+        },
+        "unitType": {
+          "type": "string",
+          "enum": ["pcs", "gram", "kg", "ml", "liter"]
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "priceHistory": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "name", "categoryId", "price", "stock", "unitType", "isActive", "priceHistory", "createdAt", "updatedAt"]
+    },
+    "ProductTransactionDoc": {
+      "title": "ProductTransactionDoc",
+      "description": "Stock movement or point-of-sale transaction line item.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "enum": ["masuk", "keluar", "batal"]
+        },
+        "qty": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "refCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "originalRefCode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "previousType": {
+          "type": "string",
+          "enum": ["", "masuk", "keluar"]
+        },
+        "originalNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "productId", "type", "qty", "date", "note", "refCode", "originalRefCode", "previousType", "originalNote", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "PayLaterOrderDoc": {
+      "title": "PayLaterOrderDoc",
+      "description": "Saved cashier cart pending payment.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "items": {
+          "type": "array"
+        },
+        "refCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAtIso": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "customerName", "items", "refCode", "createdAtIso", "createdAt", "updatedAt"]
+    },
+    "PromotionDoc": {
+      "title": "PromotionDoc",
+      "description": "Store discount or event promotion configuration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "scheduleMode": {
+          "type": "string",
+          "enum": ["event", "date-range"]
+        },
+        "eventPresetId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "eventName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "startTime": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "endTime": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "discountType": {
+          "type": "string",
+          "enum": ["percent", "fixed"]
+        },
+        "discountValue": {
+          "type": "number"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["all", "products", "categories"]
+        },
+        "targetProductIds": {
+          "type": "array"
+        },
+        "targetCategoryIds": {
+          "type": "array"
+        },
+        "merchantId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "name", "scheduleMode", "eventPresetId", "eventName", "startDate", "endDate", "startTime", "endTime", "discountType", "discountValue", "targetType", "targetProductIds", "targetCategoryIds", "merchantId", "branchId", "isActive", "createdAt", "updatedAt"]
+    },
+    "RecipeDoc": {
+      "title": "RecipeDoc",
+      "description": "F&B recipe linking finished product to ingredient deductions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetProductId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "yieldQty": {
+          "type": "number"
+        },
+        "ingredients": {
+          "type": "array"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "autoDeductStock": {
+          "type": "boolean"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "targetProductId", "name", "yieldQty", "ingredients", "notes", "autoDeductStock", "isActive", "createdAt", "updatedAt"]
+    },
+    "StaffRosterDoc": {
+      "title": "StaffRosterDoc",
+      "description": "Operational staff roster profile without raw PII or plaintext secrets.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "manager", "admin", "kasir"]
+        },
+        "merchantId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedBranchId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "hasPassword": {
+          "type": "boolean"
+        },
+        "passwordHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "passwordSalt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "hasPin": {
+          "type": "boolean"
+        },
+        "pinHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "name", "role", "merchantId", "assignedBranchId", "isActive", "hasPassword", "passwordHash", "passwordSalt", "hasPin", "pinHash", "createdAt", "updatedAt"]
+    },
+    "StaffPrivateDoc": {
+      "title": "StaffPrivateDoc",
+      "description": "Isolated PII document for staff contact information.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "staffId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "staffId", "phone", "email", "createdAt", "updatedAt"]
+    },
+    "WorkspaceConfigDoc": {
+      "title": "WorkspaceConfigDoc",
+      "description": "Synchronized workspace configuration document (pdfSettings, receiptSettings, rolePermissions, homeProductOrder).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["pdfSettings", "receiptSettings", "rolePermissions", "homeProductOrder"]
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "payload": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "workspaceId", "payload", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user record storing Google identity metadata and active workspace ID."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Multi-device store workspace owned by an E·POS store owner."
+    },
+    "/workspaceCodes/{shareCode}": {
+      "schema": { "$ref": "#/entities/WorkspaceCode" },
+      "description": "Lookup index mapping high-entropy share codes to workspace IDs."
+    },
+    "/workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Master RBAC membership collection gating access to all workspace subcollections."
+    },
+    "/workspaces/{workspaceId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Email-based staff invitations managed by workspace owners and managers."
+    },
+    "/workspaces/{workspaceId}/merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/Merchant" },
+      "description": "Store merchant records and branches synced across devices."
+    },
+    "/workspaces/{workspaceId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Product categories synced across workspace devices."
+    },
+    "/workspaces/{workspaceId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Product catalog and stock quantities synced across workspace devices."
+    },
+    "/workspaces/{workspaceId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/ProductTransactionDoc" },
+      "description": "POS sales and stock mutation history synced across workspace devices."
+    },
+    "/workspaces/{workspaceId}/payLaterOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/PayLaterOrderDoc" },
+      "description": "Open pay-later customer orders synced across cashier devices."
+    },
+    "/workspaces/{workspaceId}/promotions/{promoId}": {
+      "schema": { "$ref": "#/entities/PromotionDoc" },
+      "description": "Active and scheduled promotional discounts."
+    },
+    "/workspaces/{workspaceId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/RecipeDoc" },
+      "description": "F&B recipes and automatic ingredient stock deductions."
+    },
+    "/workspaces/{workspaceId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffRosterDoc" },
+      "description": "Staff roster definitions (role, branch placement, salted password hash)."
+    },
+    "/workspaces/{workspaceId}/staffPrivate/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffPrivateDoc" },
+      "description": "Isolated staff PII (phone and email) accessible only to admins/owners and the matching staff member."
+    },
+    "/workspaces/{workspaceId}/config/{configId}": {
+      "schema": { "$ref": "#/entities/WorkspaceConfigDoc" },
+      "description": "Workspace-wide settings documents (receipt, report PDF layout, role permissions, custom home order)."
+    }
+  }
+}

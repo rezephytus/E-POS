@@ -69,6 +69,7 @@ import {
   type MerchantAccount,
   type PayLaterOrder,
   type PayLaterOrderItem,
+  type ProductItem,
   type ProductTransaction,
   type StaffMember,
   type StaffRole,
@@ -82,6 +83,19 @@ import {
 } from './utils/hardwareBack.ts';
 import {printThermalReceipt} from './utils/thermalPrinter.ts';
 import LanguageSwitchButton from './components/LanguageSwitchButton.tsx';
+import CloudSyncPanel from './components/CloudSyncPanel.tsx';
+import {
+  readUrlCloudInvite,
+  useCloudWorkspaceSync,
+} from './utils/cloudSync.ts';
+import {generateSaltHex, hashSecretWithSalt} from './utils/passwordHash.ts';
+import {
+  NOTIFICATION_HOOK_CHANNEL_NAME,
+  parsePaymentNotification,
+  readNotificationHookFromUrl,
+  type NotificationHookEvent,
+  type NotificationHookSource,
+} from './utils/notificationHook.ts';
 
 const HEADER_CONTROL_TRANSITION = {
   duration: 0.11,
@@ -157,6 +171,10 @@ export default function App() {
     setRecipes,
     receiptSettings,
     setReceiptSettings,
+    notificationHookSettings,
+    setNotificationHookSettings,
+    notificationHookLogs,
+    setNotificationHookLogs,
     lastBackupAt,
     setLastBackupAt,
   } = useMasterStore();
@@ -292,6 +310,8 @@ export default function App() {
           effectivePermissions.staffManagement) ||
         (settingsSection === 'template-report' &&
           effectivePermissions.templateReport) ||
+        (settingsSection === 'notification-hook' &&
+          effectivePermissions.notificationHook) ||
         (settingsSection === 'receipt-settings' &&
           effectivePermissions.receiptSettings) ||
         (settingsSection === 'themes' && effectivePermissions.themes) ||
@@ -497,6 +517,414 @@ export default function App() {
     },
     [],
   );
+
+  const urlCloudInvite = useMemo(() => readUrlCloudInvite(), []);
+  const cloudSync = useCloudWorkspaceSync({
+    categories,
+    setCategories,
+    products,
+    setProducts,
+    transactions,
+    setTransactions,
+    payLaterOrders,
+    setPayLaterOrders,
+    homeProductOrder,
+    setHomeProductOrder,
+    pdfSettings,
+    setPdfSettings,
+    staffList,
+    setStaffList,
+    merchants,
+    setMerchants,
+    rolePermissions,
+    setRolePermissions,
+    promotions,
+    setPromotions,
+    recipes,
+    setRecipes,
+    receiptSettings,
+    setReceiptSettings,
+    activeStaffId,
+    setActiveStaffId,
+    activeMerchantId,
+    setActiveMerchantId,
+    activeBranchId,
+    setActiveBranchId,
+    onNotify: notify,
+  });
+
+  const commitSaleFromHookEvent = useCallback(
+    (
+      event: NotificationHookEvent,
+      overrideProductId?: string,
+    ): {refCode: string; txId: string} | null => {
+      const resolvedItems: Array<{product: ProductItem; qty: number; unitPrice: number}> = [];
+
+      if (
+        !overrideProductId &&
+        event.matchedItems &&
+        event.matchedItems.length > 0
+      ) {
+        for (const item of event.matchedItems) {
+          const matchedProd = products.find(
+            (p) => p.id === item.productId && p.isActive !== false,
+          );
+          if (!matchedProd) continue;
+          const qty = Math.max(1, Math.round(item.qty || 1));
+          resolvedItems.push({
+            product: matchedProd,
+            qty,
+            unitPrice: item.unitPrice || matchedProd.price,
+          });
+        }
+      }
+
+      if (resolvedItems.length === 0) {
+        const targetProductId =
+          overrideProductId ||
+          event.matchedProductId ||
+          notificationHookSettings.defaultProductId;
+        if (!targetProductId) return null;
+
+        const product = products.find(
+          (p) => p.id === targetProductId && p.isActive !== false,
+        );
+        if (!product) {
+          notify('Produk target untuk notifikasi tidak ditemukan', 'error');
+          return null;
+        }
+        const qty = Math.max(1, Math.round(event.matchedQty || 1));
+        resolvedItems.push({
+          product,
+          qty,
+          unitPrice: product.price,
+        });
+      }
+
+      for (const entry of resolvedItems) {
+        if (entry.product.stock < entry.qty) {
+          notify(
+            `Stok "${entry.product.name}" tidak mencukupi (${entry.product.stock} tersisa)`,
+            'error',
+          );
+          return null;
+        }
+      }
+
+      const prodMap = new Map(products.map((p) => [p.id, p]));
+      const directQtyByProduct = new Map<string, number>();
+      const recipeDeductionByIngredient = new Map<string, number>();
+
+      for (const entry of resolvedItems) {
+        directQtyByProduct.set(
+          entry.product.id,
+          (directQtyByProduct.get(entry.product.id) ?? 0) + entry.qty,
+        );
+        const matchedRecipe = recipes.find(
+          (r) =>
+            r.isActive &&
+            r.autoDeductStock &&
+            r.targetProductId === entry.product.id,
+        );
+        if (matchedRecipe) {
+          const yieldFactor = Math.max(1, matchedRecipe.yieldQty || 1);
+          for (const ing of matchedRecipe.ingredients) {
+            const ingProd = prodMap.get(ing.ingredientProductId);
+            if (!ingProd || ing.qty <= 0) continue;
+            const converted = convertMeasurementUnit(
+              (ing.qty / yieldFactor) * entry.qty,
+              ing.unit,
+              ingProd.unitType ?? 'pcs',
+            );
+            recipeDeductionByIngredient.set(
+              ingProd.id,
+              (recipeDeductionByIngredient.get(ingProd.id) ?? 0) + converted,
+            );
+          }
+        }
+      }
+
+      setProducts((prev) =>
+        prev.map((p) => {
+          const direct = directQtyByProduct.get(p.id) ?? 0;
+          const recipeUsed = recipeDeductionByIngredient.get(p.id) ?? 0;
+          const totalDeduct = direct + recipeUsed;
+          if (totalDeduct <= 0) return p;
+          return {
+            ...p,
+            stock: Math.max(0, Number((p.stock - totalDeduct).toFixed(4))),
+          };
+        }),
+      );
+
+      const nowIso = new Date().toISOString();
+      const refCode = generateInvoiceCode('keluar', nowIso, transactions);
+      const sourceLabel =
+        event.linkedAppName || event.source.toUpperCase();
+      const amountText =
+        event.parsedAmount !== null
+          ? `Rp ${Math.round(event.parsedAmount).toLocaleString('id-ID')}`
+          : '';
+      const noteParts = [
+        `Hook ${sourceLabel}`,
+        event.groupName ? `Grup: ${event.groupName}` : '',
+        amountText,
+        event.parsedCustomer ? `Pelanggan: ${event.parsedCustomer}` : '',
+      ].filter(Boolean);
+      const note = noteParts.join(' · ');
+
+      const newTransactions: ProductTransaction[] = resolvedItems.map(
+        (entry) => ({
+          id: crypto.randomUUID(),
+          productId: entry.product.id,
+          type: 'keluar',
+          qty: entry.qty,
+          date: nowIso,
+          note,
+          refCode,
+        }),
+      );
+
+      setTransactions((prev) => [...newTransactions, ...prev]);
+
+      const totalQty = resolvedItems.reduce((sum, e) => sum + e.qty, 0);
+      const computedSubtotal = resolvedItems.reduce(
+        (sum, e) => sum + e.unitPrice * e.qty,
+        0,
+      );
+      const totalAmount = event.parsedAmount ?? computedSubtotal;
+      const summaryLabel =
+        resolvedItems.length === 1
+          ? `${resolvedItems[0].product.name} ${resolvedItems[0].qty}`
+          : `${resolvedItems.length} produk (${totalQty} item)`;
+
+      notify(`Penjualan Hook tercatat: ${summaryLabel}`, 'success', {
+        kind: 'keluar',
+        detail: {
+          title: 'Transaksi dari Hook Notifikasi',
+          kind: 'keluar',
+          refCode,
+          subtitle: note,
+          totalQty,
+          totalAmount,
+          items: resolvedItems.map((entry) => ({
+            name: entry.product.name,
+            qty: entry.qty,
+            subtotal:
+              resolvedItems.length === 1
+                ? totalAmount
+                : entry.unitPrice * entry.qty,
+          })),
+        },
+      });
+      return {refCode, txId: newTransactions[0].id};
+    },
+    [
+      notificationHookSettings.defaultProductId,
+      notify,
+      products,
+      recipes,
+      setProducts,
+      setTransactions,
+      transactions,
+    ],
+  );
+
+  const handleProcessIncomingHook = useCallback(
+    (payload: {
+      title: string;
+      body: string;
+      appPackage?: string;
+      groupName?: string;
+      hintSource?: NotificationHookSource;
+    }) => {
+      const {event, shouldIgnore, ignoreReason} = parsePaymentNotification(
+        payload,
+        notificationHookSettings,
+        products,
+      );
+
+      let finalEvent = event;
+      if (
+        !shouldIgnore &&
+        notificationHookSettings.autoRecordSales &&
+        (event.matchedProductId ||
+          (event.matchedItems && event.matchedItems.length > 0) ||
+          notificationHookSettings.defaultProductId)
+      ) {
+        const result = commitSaleFromHookEvent(event);
+        if (result) {
+          finalEvent = {
+            ...event,
+            status: 'recorded',
+            recordedRefCode: result.refCode,
+            recordedTransactionId: result.txId,
+          };
+        }
+      }
+
+      setNotificationHookLogs((prev) => [finalEvent, ...prev].slice(0, 100));
+      if (shouldIgnore) {
+        notify(ignoreReason ?? 'Notifikasi diabaikan filter hook', 'info');
+      } else if (finalEvent.status === 'pending') {
+        notify(
+          `Notifikasi ${finalEvent.linkedAppName || finalEvent.source.toUpperCase()} masuk${
+            finalEvent.parsedAmount
+              ? ` (Rp ${Math.round(finalEvent.parsedAmount).toLocaleString('id-ID')})`
+              : ''
+          }`,
+          'info',
+        );
+      }
+    },
+    [
+      commitSaleFromHookEvent,
+      notificationHookSettings,
+      notify,
+      products,
+      setNotificationHookLogs,
+    ],
+  );
+
+  const handleRecordPendingHook = useCallback(
+    (eventId: string, overrideProductId?: string) => {
+      const target = notificationHookLogs.find((l) => l.id === eventId);
+      if (!target || target.status !== 'pending') return;
+      const result = commitSaleFromHookEvent(target, overrideProductId);
+      if (!result) return;
+      setNotificationHookLogs((prev) =>
+        prev.map((item) =>
+          item.id === eventId
+            ? {
+                ...item,
+                status: 'recorded',
+                matchedProductId: overrideProductId || item.matchedProductId,
+                recordedRefCode: result.refCode,
+                recordedTransactionId: result.txId,
+              }
+            : item,
+        ),
+      );
+    },
+    [commitSaleFromHookEvent, notificationHookLogs, setNotificationHookLogs],
+  );
+
+  const handleIgnorePendingHook = useCallback(
+    (eventId: string) => {
+      setNotificationHookLogs((prev) =>
+        prev.map((item) =>
+          item.id === eventId ? {...item, status: 'ignored'} : item,
+        ),
+      );
+      notify('Notifikasi ditandai diabaikan', 'info');
+    },
+    [notify, setNotificationHookLogs],
+  );
+
+  const handleDeleteHookLog = useCallback(
+    (eventId: string) => {
+      setNotificationHookLogs((prev) => prev.filter((item) => item.id !== eventId));
+    },
+    [setNotificationHookLogs],
+  );
+
+  const handleClearHookLogs = useCallback(() => {
+    setConfirmDialog({
+      title: 'Bersihkan Log Hook Notifikasi?',
+      message: 'Seluruh riwayat notifikasi yang tertangkap akan dihapus dari daftar.',
+      confirmLabel: 'Bersihkan',
+      onConfirm: () => {
+        setNotificationHookLogs([]);
+        notify('Log hook notifikasi dibersihkan', 'info');
+      },
+    });
+  }, [notify, setNotificationHookLogs]);
+
+  const hookHandlerRef = useRef(handleProcessIncomingHook);
+  hookHandlerRef.current = handleProcessIncomingHook;
+  const hookSettingsRef = useRef(notificationHookSettings);
+  hookSettingsRef.current = notificationHookSettings;
+
+  useEffect(() => {
+    const incomingUrlHook = readNotificationHookFromUrl();
+    if (incomingUrlHook) {
+      const settingsNow = hookSettingsRef.current;
+      if (
+        settingsNow.enabled &&
+        (!incomingUrlHook.token ||
+          incomingUrlHook.token === settingsNow.hookToken)
+      ) {
+        hookHandlerRef.current({
+          title: incomingUrlHook.title,
+          body: incomingUrlHook.body,
+          appPackage: incomingUrlHook.appPackage,
+          groupName: incomingUrlHook.groupName,
+          hintSource: incomingUrlHook.source,
+        });
+      }
+    }
+
+    const onWindowMessage = (e: MessageEvent) => {
+      const data = e.data as
+        | {
+            type?: string;
+            hookToken?: string;
+            title?: string;
+            text?: string;
+            body?: string;
+            appPackage?: string;
+            groupName?: string;
+            source?: NotificationHookSource;
+          }
+        | undefined;
+      if (!data || data.type !== 'EPOS_NOTIFICATION_HOOK') return;
+      const settingsNow = hookSettingsRef.current;
+      if (!settingsNow.enabled) return;
+      if (data.hookToken && data.hookToken !== settingsNow.hookToken) return;
+      hookHandlerRef.current({
+        title: String(data.title || 'Notifikasi Masuk'),
+        body: String(data.text || data.body || ''),
+        appPackage: data.appPackage ? String(data.appPackage) : undefined,
+        groupName: data.groupName ? String(data.groupName) : undefined,
+        hintSource: data.source || 'auto',
+      });
+    };
+
+    window.addEventListener('message', onWindowMessage);
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel(NOTIFICATION_HOOK_CHANNEL_NAME);
+      channel.onmessage = (e) => {
+        const data = e.data as
+          | {
+              hookToken?: string;
+              title?: string;
+              text?: string;
+              body?: string;
+              appPackage?: string;
+              groupName?: string;
+              source?: NotificationHookSource;
+            }
+          | undefined;
+        if (!data) return;
+        const settingsNow = hookSettingsRef.current;
+        if (!settingsNow.enabled) return;
+        if (data.hookToken && data.hookToken !== settingsNow.hookToken) return;
+        hookHandlerRef.current({
+          title: String(data.title || 'Notifikasi Masuk'),
+          body: String(data.text || data.body || ''),
+          appPackage: data.appPackage ? String(data.appPackage) : undefined,
+          groupName: data.groupName ? String(data.groupName) : undefined,
+          hintSource: data.source || 'auto',
+        });
+      };
+    }
+
+    return () => {
+      window.removeEventListener('message', onWindowMessage);
+      channel?.close();
+    };
+  }, []);
 
   const reportData = useReportData({
     categories,
@@ -1437,6 +1865,9 @@ export default function App() {
       confirmLabel: 'Hapus',
       onConfirm: () => {
         setTransactions((prev) => prev.filter((t) => t.id !== transactionId));
+        if (cloudSync.activeWorkspaceId) {
+          void cloudSync.deleteCloudDoc('transactions', transactionId);
+        }
         notify(`Riwayat ${target.refCode} dihapus`, 'info');
       },
     });
@@ -1501,6 +1932,9 @@ export default function App() {
   };
 
   const handleSaveUserProfile = (nextProfile: UserProfile) => {
+    const nextPassword = nextProfile.password ?? '';
+    const passwordChanged =
+      nextPassword.length > 0 && nextPassword !== (userProfile.password ?? '');
     setUserProfile(nextProfile);
     setStaffList((prev) =>
       prev.map((member) =>
@@ -1511,12 +1945,34 @@ export default function App() {
               phone: nextProfile.phone,
               email: nextProfile.email,
               avatarDataUrl: nextProfile.avatarDataUrl,
-              password: nextProfile.password ?? member.password ?? '',
+              password: nextPassword || member.password || '',
+              hasPassword: Boolean(
+                nextPassword || member.hasPassword || member.passwordHash,
+              ),
               updatedAt: new Date().toISOString(),
             }
           : member,
       ),
     );
+    if (passwordChanged) {
+      const targetId = activeStaffId;
+      void (async () => {
+        const salt = generateSaltHex(12);
+        const hash = await hashSecretWithSalt(nextPassword, salt);
+        setStaffList((prev) =>
+          prev.map((member) =>
+            member.id === targetId
+              ? {
+                  ...member,
+                  hasPassword: true,
+                  passwordSalt: salt,
+                  passwordHash: hash,
+                }
+              : member,
+          ),
+        );
+      })();
+    }
   };
 
   const handleSaveStaffList = (
@@ -1673,6 +2129,7 @@ export default function App() {
       email: payload.email.trim(),
       pin: '',
       password: payload.password,
+      hasPassword: Boolean(payload.password),
       avatarDataUrl: '',
       isActive: true,
       createdAt: nowIso,
@@ -1682,6 +2139,21 @@ export default function App() {
 
     setMerchants((prev) => [...prev, newMerchant]);
     setStaffList((prev) => [...prev, newOwner]);
+    if (payload.password) {
+      const ownerId = newOwner.id;
+      const rawPwd = payload.password;
+      void (async () => {
+        const salt = generateSaltHex(12);
+        const hash = await hashSecretWithSalt(rawPwd, salt);
+        setStaffList((prev) =>
+          prev.map((m) =>
+            m.id === ownerId
+              ? {...m, hasPassword: true, passwordSalt: salt, passwordHash: hash}
+              : m,
+          ),
+        );
+      })();
+    }
     setActiveMerchantId(newMerchantId);
     setActiveBranchId(newBranchId);
     setActiveStaffId(newOwner.id);
@@ -1769,7 +2241,11 @@ export default function App() {
         );
         return null;
       }
-      if (matchedExisting.password && matchedExisting.password.length > 0) {
+      if (
+        (matchedExisting.password && matchedExisting.password.length > 0) ||
+        matchedExisting.hasPassword ||
+        matchedExisting.passwordHash
+      ) {
         notify(
           'Akun ini sudah terdaftar dan memiliki kata sandi. Silakan masuk melalui menu Masuk.',
           'error',
@@ -1782,10 +2258,26 @@ export default function App() {
         phone: cleanedPhone || matchedExisting.phone,
         email: cleanedEmail || matchedExisting.email,
         password: payload.password,
+        hasPassword: Boolean(payload.password),
       };
       setStaffList((prev) =>
         prev.map((m) => (m.id === matchedExisting.id ? updatedMember : m)),
       );
+      if (payload.password) {
+        const targetId = matchedExisting.id;
+        const rawPwd = payload.password;
+        void (async () => {
+          const salt = generateSaltHex(12);
+          const hash = await hashSecretWithSalt(rawPwd, salt);
+          setStaffList((prev) =>
+            prev.map((m) =>
+              m.id === targetId
+                ? {...m, hasPassword: true, passwordSalt: salt, passwordHash: hash}
+                : m,
+            ),
+          );
+        })();
+      }
       return updatedMember;
     }
 
@@ -1797,6 +2289,7 @@ export default function App() {
       email: cleanedEmail,
       pin: '',
       password: payload.password,
+      hasPassword: Boolean(payload.password),
       avatarDataUrl: '',
       isActive: true,
       createdAt: nowIso,
@@ -1804,6 +2297,21 @@ export default function App() {
       assignedBranchId: '',
     };
     setStaffList((prev) => [...prev, newEmployee]);
+    if (payload.password) {
+      const targetId = newEmployee.id;
+      const rawPwd = payload.password;
+      void (async () => {
+        const salt = generateSaltHex(12);
+        const hash = await hashSecretWithSalt(rawPwd, salt);
+        setStaffList((prev) =>
+          prev.map((m) =>
+            m.id === targetId
+              ? {...m, hasPassword: true, passwordSalt: salt, passwordHash: hash}
+              : m,
+          ),
+        );
+      })();
+    }
     return newEmployee;
   };
 
@@ -1861,10 +2369,38 @@ export default function App() {
       confirmLabel: 'Hapus',
       onConfirm: () => {
         setTransactions((prev) => prev.filter((t) => !idSet.has(t.id)));
+        if (cloudSync.activeWorkspaceId) {
+          for (const txId of idSet) {
+            void cloudSync.deleteCloudDoc('transactions', txId);
+          }
+        }
         notify(`Riwayat transaksi ${group.refCode} dihapus`, 'info');
       },
     });
   };
+
+  const cloudPanelNode = (
+    <CloudSyncPanel
+      firebaseUser={cloudSync.firebaseUser}
+      workspaceMeta={cloudSync.workspaceMeta}
+      membership={cloudSync.membership}
+      status={cloudSync.status}
+      lastSyncedAt={cloudSync.lastSyncedAt}
+      busyAction={cloudSync.busyAction}
+      shareUrl={cloudSync.shareUrl}
+      defaultStoreName={
+        activeMerchantObj?.name || pdfSettings.storeName || 'Toko E·POS'
+      }
+      initialInvite={urlCloudInvite}
+      compact={isLoggedOut}
+      onConnectGoogle={cloudSync.connectWithGoogle}
+      onCreateWorkspace={cloudSync.createCloudWorkspace}
+      onJoinWorkspace={cloudSync.joinCloudWorkspace}
+      onToggleCodeJoin={cloudSync.toggleWorkspaceCodeJoin}
+      onDisconnect={cloudSync.disconnectGoogleCloud}
+      onNotify={notify}
+    />
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1879,6 +2415,7 @@ export default function App() {
             onRegisterEmployee={handleRegisterEmployee}
             onRunLightningTransition={handleRunLoginLightning}
             onNotify={notify}
+            cloudPanel={cloudPanelNode}
           />
           <ToastContainer toasts={toasts} onDismiss={dismissToast} />
         </>
@@ -2363,14 +2900,24 @@ export default function App() {
                   }}
                   onSelectBranch={setActiveBranchId}
                   onSaveStaffList={handleSaveStaffList}
+                  onSyncStaffInvite={cloudSync.syncStaffEmailInvite}
                   promotions={promotions}
                   onSavePromotions={setPromotions}
                   recipes={recipes}
                   onSaveRecipes={setRecipes}
                   receiptSettings={receiptSettings}
                   onSaveReceiptSettings={setReceiptSettings}
+                  notificationHookSettings={notificationHookSettings}
+                  onSaveNotificationHookSettings={setNotificationHookSettings}
+                  notificationHookLogs={notificationHookLogs}
+                  onProcessIncomingHook={handleProcessIncomingHook}
+                  onRecordPendingHook={handleRecordPendingHook}
+                  onIgnorePendingHook={handleIgnorePendingHook}
+                  onDeleteHookLog={handleDeleteHookLog}
+                  onClearHookLogs={handleClearHookLogs}
                   staffRoleInfoOpen={staffRoleInfoOpen}
                   onCloseStaffRoleInfo={() => setStaffRoleInfoOpen(false)}
+                  cloudPanel={cloudPanelNode}
                   backupData={{
                     categories,
                     products,

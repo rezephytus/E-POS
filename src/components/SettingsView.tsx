@@ -1,5 +1,13 @@
 import {AnimatePresence, motion} from 'motion/react';
-import {useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import {
   IoArrowBack,
   IoCameraOutline,
@@ -13,6 +21,7 @@ import {
   IoHelpCircleOutline,
   IoLockClosedOutline,
   IoLogOutOutline,
+  IoNotificationsOutline,
   IoPeopleOutline,
   IoPersonOutline,
   IoPricetagOutline,
@@ -46,8 +55,15 @@ import {
 } from '../data/masterDataStore.ts';
 import {useHardwareBack} from '../utils/hardwareBack.ts';
 import {pickLang, useAppLanguage} from '../utils/appLanguage.ts';
+import {verifySecretAgainstMember} from '../utils/passwordHash.ts';
 import type {ConfirmDialogState} from './ConfirmDialog.tsx';
 import SettingsBackupSection from './SettingsBackupSection.tsx';
+import type {
+  NotificationHookEvent,
+  NotificationHookSettings,
+  NotificationHookSource,
+} from '../utils/notificationHook.ts';
+import SettingsNotificationHookSection from './SettingsNotificationHookSection.tsx';
 import SettingsProductManagementSection from './SettingsProductManagementSection.tsx';
 import SettingsReceiptSection from './SettingsReceiptSection.tsx';
 import SettingsStaffSection from './SettingsStaffSection.tsx';
@@ -63,6 +79,7 @@ export type SettingsSectionId =
   | 'store'
   | 'product-management'
   | 'template-report'
+  | 'notification-hook'
   | 'receipt-settings'
   | 'themes'
   | 'staff'
@@ -91,18 +108,34 @@ interface SettingsViewProps {
   onSelectMerchant: (merchantId: string) => void;
   onSelectBranch: (branchId: string) => void;
   onSaveStaffList: (nextList: StaffMember[], nextActiveId?: string) => void;
+  onSyncStaffInvite?: (member: StaffMember) => Promise<void>;
   promotions: ProductPromotion[];
   onSavePromotions: (next: ProductPromotion[]) => void;
   recipes: ProductRecipe[];
   onSaveRecipes: (next: ProductRecipe[]) => void;
   receiptSettings: ReceiptSettings;
   onSaveReceiptSettings: (next: ReceiptSettings) => void;
+  notificationHookSettings: NotificationHookSettings;
+  onSaveNotificationHookSettings: (next: NotificationHookSettings) => void;
+  notificationHookLogs: NotificationHookEvent[];
+  onProcessIncomingHook: (payload: {
+    title: string;
+    body: string;
+    appPackage?: string;
+    groupName?: string;
+    hintSource?: NotificationHookSource;
+  }) => void;
+  onRecordPendingHook: (eventId: string, overrideProductId?: string) => void;
+  onIgnorePendingHook: (eventId: string) => void;
+  onDeleteHookLog: (eventId: string) => void;
+  onClearHookLogs: () => void;
   backupData: EposBackupData;
   lastBackupAt: string | null;
   onBackupCompleted: (isoTimestamp: string) => void;
   onRestoreBackup: (data: EposBackupData) => void;
   staffRoleInfoOpen?: boolean;
   onCloseStaffRoleInfo?: () => void;
+  cloudPanel?: ReactNode;
   onRunHeavyTask?: (task: () => void | Promise<void>) => Promise<void>;
   onRequestConfirm: (dialog: ConfirmDialogState) => void;
   onLogout: () => void;
@@ -138,6 +171,13 @@ const SECTION_HEADER_META: Record<
       'Sesuaikan template file, aturan kategori, instansi, tanda tangan, dan tata letak PDF.',
     subtitleEn:
       'Customize report templates, category rules, store header, signatures, and PDF layout.',
+  },
+  'notification-hook': {
+    title: 'Hook Notifikasi Penjualan',
+    subtitleId:
+      'Tangkap notifikasi pembayaran masuk (QRIS, e-wallet, transfer) menjadi transaksi penjualan.',
+    subtitleEn:
+      'Capture incoming payment notifications (QRIS, e-wallet, bank transfer) into sales.',
   },
   'receipt-settings': {
     title: 'Receipt Settings',
@@ -193,6 +233,8 @@ export function SettingsBackHeader({
         return <IoPricetagOutline className="h-5 w-5" aria-hidden="true" />;
       case 'template-report':
         return <PaperGearIcon className="h-5 w-5" />;
+      case 'notification-hook':
+        return <IoNotificationsOutline className="h-5 w-5" aria-hidden="true" />;
       case 'receipt-settings':
         return <IoReceiptOutline className="h-5 w-5" aria-hidden="true" />;
       case 'themes':
@@ -326,18 +368,28 @@ export default function SettingsView({
   onSelectMerchant,
   onSelectBranch,
   onSaveStaffList,
+  onSyncStaffInvite,
   promotions,
   onSavePromotions,
   recipes,
   onSaveRecipes,
   receiptSettings,
   onSaveReceiptSettings,
+  notificationHookSettings,
+  onSaveNotificationHookSettings,
+  notificationHookLogs,
+  onProcessIncomingHook,
+  onRecordPendingHook,
+  onIgnorePendingHook,
+  onDeleteHookLog,
+  onClearHookLogs,
   backupData,
   lastBackupAt,
   onBackupCompleted,
   onRestoreBackup,
   staffRoleInfoOpen = false,
   onCloseStaffRoleInfo,
+  cloudPanel,
   onRunHeavyTask,
   onRequestConfirm,
   onLogout,
@@ -533,7 +585,11 @@ export default function SettingsView({
 
   const savedPassword =
     activeStaffMember?.password ?? userProfile.password ?? '';
-  const hasExistingPassword = savedPassword.length > 0;
+  const hasExistingPassword = Boolean(
+    savedPassword.length > 0 ||
+      activeStaffMember?.hasPassword ||
+      activeStaffMember?.passwordHash,
+  );
   const passwordRules = validatePasswordRules(newPasswordDraft);
   const isConfirmMismatch =
     confirmPasswordDraft.length > 0 &&
@@ -553,14 +609,22 @@ export default function SettingsView({
     setPasswordModalOpen(true);
   };
 
-  const handleSavePassword = (e: FormEvent) => {
+  const handleSavePassword = async (e: FormEvent) => {
     e.preventDefault();
     setPasswordFormError('');
 
-    if (hasExistingPassword && oldPasswordDraft !== savedPassword) {
-      setPasswordFormError('Kata sandi lama tidak cocok.');
-      onNotify('Kata sandi lama tidak cocok', 'error');
-      return;
+    if (hasExistingPassword) {
+      const oldMatches = await verifySecretAgainstMember(
+        oldPasswordDraft,
+        savedPassword,
+        activeStaffMember?.passwordHash,
+        activeStaffMember?.passwordSalt,
+      );
+      if (!oldMatches) {
+        setPasswordFormError('Kata sandi lama tidak cocok.');
+        onNotify('Kata sandi lama tidak cocok', 'error');
+        return;
+      }
     }
 
     if (!passwordRules.isValid) {
@@ -580,12 +644,20 @@ export default function SettingsView({
       return;
     }
 
-    if (hasExistingPassword && newPasswordDraft === savedPassword) {
-      setPasswordFormError(
-        'Kata sandi baru harus berbeda dari kata sandi sebelumnya.',
+    if (hasExistingPassword) {
+      const sameAsOld = await verifySecretAgainstMember(
+        newPasswordDraft,
+        savedPassword,
+        activeStaffMember?.passwordHash,
+        activeStaffMember?.passwordSalt,
       );
-      onNotify('Gunakan kata sandi baru yang berbeda', 'error');
-      return;
+      if (sameAsOld) {
+        setPasswordFormError(
+          'Kata sandi baru harus berbeda dari kata sandi sebelumnya.',
+        );
+        onNotify('Gunakan kata sandi baru yang berbeda', 'error');
+        return;
+      }
     }
 
     skipProfileDraftResetRef.current = true;
@@ -662,12 +734,15 @@ export default function SettingsView({
               </button>
             </div>
 
+            {cloudPanel}
+
             {/* System Section */}
             {(effectivePermissions.storeManagement ||
               effectivePermissions.productManagement ||
               effectivePermissions.staffManagement ||
               effectivePermissions.backupRestore ||
               effectivePermissions.templateReport ||
+              effectivePermissions.notificationHook ||
               effectivePermissions.receiptSettings) && (
               <div className="space-y-2.5 border-t border-line/10 pt-5">
                 <p className="px-1 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
@@ -822,6 +897,59 @@ export default function SettingsView({
                               lang,
                               'Atur kop, ukuran kertas, margin & upload template Excel/CSV/PDF Mingguan & Bulanan.',
                               'Set header, paper size, margin & upload Weekly/Monthly Excel/CSV/PDF templates.',
+                            )}
+                      </p>
+                    </div>
+
+                    <IoChevronForward
+                      className="h-4 w-4 shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+
+                {effectivePermissions.notificationHook && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectSection('notification-hook')}
+                    className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border border-line/15 bg-surface/65 p-3.5 text-left backdrop-blur-[10px] backdrop-saturate-150 transition-colors hover:border-accent/50 hover:bg-accent/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent/15 text-accent transition-colors group-hover:bg-accent/20">
+                      <IoNotificationsOutline
+                        className="h-6 w-6"
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-ink">
+                          Hook Notifikasi Penjualan
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                            notificationHookSettings.enabled
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : 'border border-line/10 bg-line/[0.05] text-ink-3'
+                          }`}
+                        >
+                          {notificationHookSettings.enabled
+                            ? pickLang(lang, 'Aktif', 'Active')
+                            : pickLang(lang, 'Nonaktif', 'Off')}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">
+                        {notificationHookLogs.filter((l) => l.status === 'pending')
+                          .length > 0
+                          ? pickLang(
+                              lang,
+                              `${notificationHookLogs.filter((l) => l.status === 'pending').length} notifikasi menunggu konfirmasi penjualan.`,
+                              `${notificationHookLogs.filter((l) => l.status === 'pending').length} notifications awaiting sale confirmation.`,
+                            )
+                          : pickLang(
+                              lang,
+                              'Tangkap notifikasi pembayaran QRIS, e-wallet, & bank otomatis.',
+                              'Capture QRIS, e-wallet, & bank payment notifications automatically.',
                             )}
                       </p>
                     </div>
@@ -1235,9 +1363,30 @@ export default function SettingsView({
               rolePermissions={rolePermissions}
               onSaveRolePermissions={onSaveRolePermissions}
               onSaveStaffList={onSaveStaffList}
+              onSyncStaffInvite={onSyncStaffInvite}
               roleInfoOpen={staffRoleInfoOpen}
               onCloseRoleInfo={onCloseStaffRoleInfo}
               onRequestConfirm={onRequestConfirm}
+              onNotify={onNotify}
+            />
+          </motion.div>
+        ) : activeSection === 'notification-hook' ? (
+          <motion.div
+            key="settings-notification-hook"
+            initial={{opacity: 0, x: 14}}
+            animate={{opacity: 1, x: 0, transition: {duration: 0.16, ease: [0.22, 1, 0.36, 1]}}}
+            exit={{opacity: 0, x: 10, transition: {duration: 0.08, ease: 'easeIn'}}}
+          >
+            <SettingsNotificationHookSection
+              settings={notificationHookSettings}
+              onSaveSettings={onSaveNotificationHookSettings}
+              logs={notificationHookLogs}
+              products={backupData.products}
+              onProcessIncomingHook={onProcessIncomingHook}
+              onRecordPendingHook={onRecordPendingHook}
+              onIgnorePendingHook={onIgnorePendingHook}
+              onDeleteHookLog={onDeleteHookLog}
+              onClearHookLogs={onClearHookLogs}
               onNotify={onNotify}
             />
           </motion.div>

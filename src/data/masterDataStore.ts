@@ -3,6 +3,15 @@ import {
   deriveCustomAccentTokens,
   normalizeHex,
 } from '../utils/themeColors.ts';
+import {
+  DEFAULT_NOTIFICATION_HOOK_SETTINGS,
+  NOTIFICATION_HOOK_LOGS_STORAGE_KEY,
+  NOTIFICATION_HOOK_SETTINGS_STORAGE_KEY,
+  normalizeNotificationHookEvents,
+  normalizeNotificationHookSettings,
+  type NotificationHookEvent,
+  type NotificationHookSettings,
+} from '../utils/notificationHook.ts';
 
 export type TransactionType = 'masuk' | 'keluar' | 'batal';
 export type TransactionFilter = 'semua' | TransactionType;
@@ -665,6 +674,7 @@ export type RoleAccessKey =
   | 'staffManagement'
   | 'templateReport'
   | 'receiptSettings'
+  | 'notificationHook'
   | 'themes'
   | 'backupRestore';
 
@@ -723,6 +733,11 @@ export const ROLE_ACCESS_ITEMS: ReadonlyArray<{
     description: 'Atur layout struk thermal, pajak, catatan footer, & cetak.',
   },
   {
+    key: 'notificationHook',
+    label: 'Hook Notifikasi Penjualan',
+    description: 'Tangkap notifikasi pembayaran masuk (QRIS/E-Wallet/Bank) ke penjualan.',
+  },
+  {
     key: 'themes',
     label: 'Themes',
     description: 'Ubah mode tampilan gelap/terang & warna aksen.',
@@ -744,6 +759,7 @@ export const FULL_OWNER_PERMISSIONS: RolePermissionSet = {
   staffManagement: true,
   templateReport: true,
   receiptSettings: true,
+  notificationHook: true,
   themes: true,
   backupRestore: true,
 };
@@ -759,6 +775,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     staffManagement: true,
     templateReport: true,
     receiptSettings: true,
+    notificationHook: true,
     themes: true,
     backupRestore: false,
   },
@@ -772,6 +789,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     staffManagement: false,
     templateReport: true,
     receiptSettings: true,
+    notificationHook: true,
     themes: true,
     backupRestore: false,
   },
@@ -785,6 +803,7 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
     staffManagement: false,
     templateReport: false,
     receiptSettings: false,
+    notificationHook: false,
     themes: true,
     backupRestore: false,
   },
@@ -923,6 +942,11 @@ export interface StaffMember {
   email: string;
   pin: string;
   password?: string;
+  hasPassword?: boolean;
+  passwordHash?: string;
+  passwordSalt?: string;
+  hasPin?: boolean;
+  pinHash?: string;
   avatarDataUrl: string;
   isActive: boolean;
   createdAt: string;
@@ -2722,6 +2746,10 @@ function normalizeRolePermissions(raw: unknown): RolePermissionsMap {
         typeof incoming.receiptSettings === 'boolean'
           ? incoming.receiptSettings
           : defaults.receiptSettings,
+      notificationHook:
+        typeof incoming.notificationHook === 'boolean'
+          ? incoming.notificationHook
+          : defaults.notificationHook,
       themes:
         typeof incoming.themes === 'boolean' ? incoming.themes : defaults.themes,
       backupRestore:
@@ -2969,6 +2997,28 @@ function loadInitialReceiptSettings(): ReceiptSettings {
   }
 }
 
+function loadInitialNotificationHookSettings(): NotificationHookSettings {
+  try {
+    const raw = localStorage.getItem(NOTIFICATION_HOOK_SETTINGS_STORAGE_KEY);
+    if (!raw) return normalizeNotificationHookSettings(null);
+    return normalizeNotificationHookSettings(
+      JSON.parse(raw) as Partial<NotificationHookSettings>,
+    );
+  } catch {
+    return normalizeNotificationHookSettings(null);
+  }
+}
+
+function loadInitialNotificationHookLogs(): NotificationHookEvent[] {
+  try {
+    const raw = localStorage.getItem(NOTIFICATION_HOOK_LOGS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeNotificationHookEvents(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
 function loadInitialRolePermissions(): RolePermissionsMap {
   try {
     const raw = localStorage.getItem(ROLE_PERMISSIONS_STORAGE_KEY);
@@ -3126,6 +3176,26 @@ function normalizeStaffList(
             email: typeof item.email === 'string' ? item.email : '',
             pin: typeof item.pin === 'string' ? item.pin : '',
             password: typeof item.password === 'string' ? item.password : '',
+            hasPassword:
+              typeof item.hasPassword === 'boolean'
+                ? item.hasPassword
+                : Boolean(
+                    (typeof item.password === 'string' && item.password) ||
+                      (typeof item.passwordHash === 'string' && item.passwordHash),
+                  ),
+            passwordHash:
+              typeof item.passwordHash === 'string' ? item.passwordHash : undefined,
+            passwordSalt:
+              typeof item.passwordSalt === 'string' ? item.passwordSalt : undefined,
+            hasPin:
+              typeof item.hasPin === 'boolean'
+                ? item.hasPin
+                : Boolean(
+                    (typeof item.pin === 'string' && item.pin) ||
+                      (typeof item.pinHash === 'string' && item.pinHash),
+                  ),
+            pinHash:
+              typeof item.pinHash === 'string' ? item.pinHash : undefined,
             avatarDataUrl:
               typeof item.avatarDataUrl === 'string' ? item.avatarDataUrl : '',
             isActive: role === 'owner' ? true : item.isActive !== false,
@@ -3405,6 +3475,11 @@ export function useMasterStore() {
   const [receiptSettings, setReceiptSettings] = useState<ReceiptSettings>(
     loadInitialReceiptSettings,
   );
+  const [notificationHookSettings, setNotificationHookSettings] =
+    useState<NotificationHookSettings>(loadInitialNotificationHookSettings);
+  const [notificationHookLogs, setNotificationHookLogs] = useState<
+    NotificationHookEvent[]
+  >(loadInitialNotificationHookLogs);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(
     loadInitialLastBackupAt,
   );
@@ -3617,6 +3692,28 @@ export function useMasterStore() {
     }
   }, [receiptSettings]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        NOTIFICATION_HOOK_SETTINGS_STORAGE_KEY,
+        JSON.stringify(notificationHookSettings),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [notificationHookSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        NOTIFICATION_HOOK_LOGS_STORAGE_KEY,
+        JSON.stringify(notificationHookLogs.slice(0, 100)),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [notificationHookLogs]);
+
   return {
     categories,
     setCategories,
@@ -3652,6 +3749,10 @@ export function useMasterStore() {
     setRecipes,
     receiptSettings,
     setReceiptSettings,
+    notificationHookSettings,
+    setNotificationHookSettings,
+    notificationHookLogs,
+    setNotificationHookLogs,
     lastBackupAt,
     setLastBackupAt,
     themeSettings,

@@ -38,6 +38,7 @@ import {
   type StaffRole,
 } from '../data/masterDataStore.ts';
 import {useHardwareBack} from '../utils/hardwareBack.ts';
+import {generateSaltHex, hashSecretWithSalt} from '../utils/passwordHash.ts';
 import type {ConfirmDialogState} from './ConfirmDialog.tsx';
 import type {ToastTone} from './ToastContainer.tsx';
 
@@ -297,6 +298,7 @@ interface SettingsStaffSectionProps {
   rolePermissions: RolePermissionsMap;
   onSaveRolePermissions: (next: RolePermissionsMap) => void;
   onSaveStaffList: (nextList: StaffMember[], nextActiveId?: string) => void;
+  onSyncStaffInvite?: (member: StaffMember) => Promise<void>;
   roleInfoOpen?: boolean;
   onCloseRoleInfo?: () => void;
   onRequestConfirm: (dialog: ConfirmDialogState) => void;
@@ -316,6 +318,7 @@ export default function SettingsStaffSection({
   rolePermissions,
   onSaveRolePermissions,
   onSaveStaffList,
+  onSyncStaffInvite,
   roleInfoOpen = false,
   onCloseRoleInfo,
   onRequestConfirm,
@@ -574,7 +577,7 @@ export default function SettingsStaffSection({
     reader.readAsDataURL(file);
   };
 
-  const handleSaveStaff = (e: FormEvent) => {
+  const handleSaveStaff = async (e: FormEvent) => {
     e.preventDefault();
     const cleanedName = nameDraft.trim();
     const cleanedPhone = phoneDraft.trim();
@@ -604,6 +607,19 @@ export default function SettingsStaffSection({
       const isSoleOwner =
         existing.role === 'owner' && totalOwnerCount <= 1 && roleDraft !== 'owner';
       const resolvedRole: StaffRole = isSoleOwner ? 'owner' : roleDraft;
+      const salt = existing.passwordSalt || generateSaltHex(12);
+      const nextPassword =
+        passwordDraft.trim().length > 0
+          ? passwordDraft
+          : existing.password ?? '';
+      const nextPasswordHash =
+        passwordDraft.trim().length > 0
+          ? await hashSecretWithSalt(passwordDraft, salt)
+          : existing.passwordHash;
+      const nextPinHash =
+        cleanedPin.length > 0
+          ? await hashSecretWithSalt(cleanedPin, salt)
+          : undefined;
       const nextMember: StaffMember = {
         ...existing,
         name: cleanedName,
@@ -611,10 +627,12 @@ export default function SettingsStaffSection({
         phone: cleanedPhone,
         email: cleanedEmail,
         pin: cleanedPin,
-        password:
-          passwordDraft.trim().length > 0
-            ? passwordDraft
-            : existing.password ?? '',
+        password: nextPassword,
+        hasPassword: Boolean(nextPassword || nextPasswordHash || existing.hasPassword),
+        passwordHash: nextPasswordHash,
+        passwordSalt: salt,
+        hasPin: Boolean(cleanedPin || nextPinHash),
+        pinHash: nextPinHash,
         avatarDataUrl: avatarDraft,
         merchantId: resolvedRole === 'owner' ? '' : targetMId,
         assignedBranchId: resolvedRole === 'owner' ? '' : branchDraft,
@@ -623,6 +641,9 @@ export default function SettingsStaffSection({
       onSaveStaffList(
         staffList.map((m) => (m.id === editingMemberId ? nextMember : m)),
       );
+      if (onSyncStaffInvite) {
+        void onSyncStaffInvite(nextMember);
+      }
       onNotify(`Data "${cleanedName}" diperbarui`, 'success');
       setModalOpen(false);
       return;
@@ -642,6 +663,19 @@ export default function SettingsStaffSection({
     });
 
     if (unassignedMatch) {
+      const salt = unassignedMatch.passwordSalt || generateSaltHex(12);
+      const nextPassword =
+        passwordDraft.trim().length > 0
+          ? passwordDraft
+          : unassignedMatch.password ?? '';
+      const nextPasswordHash =
+        passwordDraft.trim().length > 0
+          ? await hashSecretWithSalt(passwordDraft, salt)
+          : unassignedMatch.passwordHash;
+      const nextPinHash =
+        cleanedPin.length > 0
+          ? await hashSecretWithSalt(cleanedPin, salt)
+          : unassignedMatch.pinHash;
       const linkedMember: StaffMember = {
         ...unassignedMatch,
         name: cleanedName,
@@ -649,10 +683,12 @@ export default function SettingsStaffSection({
         phone: cleanedPhone || unassignedMatch.phone,
         email: cleanedEmail || unassignedMatch.email,
         pin: cleanedPin || unassignedMatch.pin,
-        password:
-          passwordDraft.trim().length > 0
-            ? passwordDraft
-            : unassignedMatch.password ?? '',
+        password: nextPassword,
+        hasPassword: Boolean(nextPassword || nextPasswordHash || unassignedMatch.hasPassword),
+        passwordHash: nextPasswordHash,
+        passwordSalt: salt,
+        hasPin: Boolean(cleanedPin || nextPinHash || unassignedMatch.hasPin),
+        pinHash: nextPinHash,
         avatarDataUrl: avatarDraft || unassignedMatch.avatarDataUrl,
         isActive: true,
         merchantId: roleDraft === 'owner' ? '' : targetMId,
@@ -661,6 +697,9 @@ export default function SettingsStaffSection({
       onSaveStaffList(
         staffList.map((m) => (m.id === unassignedMatch.id ? linkedMember : m)),
       );
+      if (onSyncStaffInvite) {
+        void onSyncStaffInvite(linkedMember);
+      }
       const targetMerchantName =
         merchants.find((m) => m.id === targetMId)?.name ?? 'Merchant';
       onNotify(
@@ -681,6 +720,13 @@ export default function SettingsStaffSection({
       return;
     }
 
+    const salt = generateSaltHex(12);
+    const passwordHash = await hashSecretWithSalt(passwordDraft, salt);
+    const pinHash =
+      cleanedPin.length > 0
+        ? await hashSecretWithSalt(cleanedPin, salt)
+        : undefined;
+
     const newMember: StaffMember = {
       id: crypto.randomUUID(),
       name: cleanedName,
@@ -689,6 +735,11 @@ export default function SettingsStaffSection({
       email: cleanedEmail,
       pin: cleanedPin,
       password: passwordDraft,
+      hasPassword: true,
+      passwordHash,
+      passwordSalt: salt,
+      hasPin: Boolean(pinHash),
+      pinHash,
       avatarDataUrl: avatarDraft,
       isActive: true,
       createdAt: new Date().toISOString(),
@@ -696,6 +747,9 @@ export default function SettingsStaffSection({
       assignedBranchId: roleDraft === 'owner' ? '' : branchDraft,
     };
     onSaveStaffList([...staffList, newMember]);
+    if (onSyncStaffInvite) {
+      void onSyncStaffInvite(newMember);
+    }
     onNotify(
       `Staff "${cleanedName}" (${getRoleLabel(roleDraft)}) ditambahkan`,
       'success',
@@ -1034,7 +1088,7 @@ export default function SettingsStaffSection({
                     )}
 
                     <div className="mt-1 flex flex-wrap items-center gap-2.5">
-                      {member.password && (
+                      {(member.password || member.hasPassword) && (
                         <p className="inline-flex items-center gap-1 text-[10px] text-ink-subtle">
                           <IoLockClosedOutline
                             className="h-3 w-3"
@@ -1043,7 +1097,7 @@ export default function SettingsStaffSection({
                           <span>Sandi Aktif</span>
                         </p>
                       )}
-                      {member.pin && (
+                      {(member.pin || member.hasPin) && (
                         <p className="inline-flex items-center gap-1 text-[10px] text-ink-subtle">
                           <IoKeyOutline
                             className="h-3 w-3"
